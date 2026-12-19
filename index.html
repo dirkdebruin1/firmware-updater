@@ -16,7 +16,9 @@
     background: #08695b; color: white; border-radius: 50%; font-size: 14px }
   #install-step { margin-top: 24px; padding-top: 20px; border-top: 1px solid #d5dad6 }
   #install-step.pending .badge { background: #e2e7e4; color: #59645f }
-  #connect-step.complete { background: #e9f7f1; padding: 16px; border-radius: 8px; color: #124e42 }
+  .complete { background: #e9f7f1; padding: 16px; border-radius: 8px; color: #124e42 }
+  #result p { color: inherit; margin: 8px 0 0; overflow-wrap: anywhere }
+  #again { margin: 16px 0 0 }
   .complete h2 { margin-bottom: 6px }
   #installed { font-size: 15px; overflow-wrap: anywhere }
   #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
@@ -97,6 +99,14 @@
       </details>
     </section>
   </div>
+  <section id="finished" hidden aria-labelledby="result-title">
+    <div class="step complete" id="result" tabindex="-1" aria-labelledby="result-title" aria-describedby="verified restart">
+      <h2 id="result-title"><span class="badge" aria-hidden="true">✓</span><span id="outcome"></span></h2>
+      <p id="verified"></p>
+      <p id="restart"></p>
+    </div>
+    <button id="again">Update another module</button>
+  </section>
   <output id="compatibility">Loading…</output>
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
 </main>
@@ -260,6 +270,13 @@
     }
   };
 
+  get("#again").onclick = async () => {
+    get("#finished").hidden = true;
+    get("#controls").hidden = false;
+    await reset();
+    menu.focus();
+  };
+
   button.onclick = async () => {
     if (!session || !image) return;
     busy(true);
@@ -271,10 +288,15 @@
         show(installStatus, phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
       });
       await disconnect();
-      const result = updated ? "Firmware installed and verified." : "This version is already installed.";
-      show(installStatus, result + (restartAccepted
-        ? " " + target.name + " is starting in normal mode."
-        : " Automatic restart was not confirmed. If needed, unplug USB and power on normally."));
+      get("#outcome").textContent = updated ? "Update complete" : "Already installed";
+      get("#verified").textContent = target.name + " · " + versionName(target, image.app) +
+        (updated ? " — Installed and verified." : " — Verified. No changes needed.");
+      get("#restart").textContent = restartAccepted
+        ? target.name + " is starting in normal mode."
+        : "Automatic restart was not confirmed. If needed, unplug USB and power on normally.";
+      get("#controls").hidden = true;
+      get("#finished").hidden = false;
+      get("#result").focus();
     } catch (error) {
       bar.hidden = true;
       const usbError = !session || error instanceof UsbAccessError ||
