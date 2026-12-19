@@ -6,7 +6,13 @@ const usbSetup = {
 export const modules = [{
   name: "Resolve",
   releases: [
-    { version: "v0.1.1", bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex" },
+    {
+      version: "v0.1.1", bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex",
+      notes: [
+        "Hold Shift + Grid and turn the encoder to set the grid length from 1 to 32 tiles. Shortening the grid keeps hidden notes.",
+        "Hold Shift + Sets and scroll past slot 16 to clear the current chromatic bank, scale bank or both. This clears hidden tiles too. Saved sets stay intact.",
+      ],
+    },
   ],
   instructions: { ...usbSetup, hold: "the encoder button on the front" },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
@@ -25,6 +31,9 @@ export const modules = [{
   releases: [
     {
       version: "Build 69fefc7", bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
+      notes: [
+        "Adds latch mode and prevents duplicate MIDI Note On messages when the same scale note is latched in more than one octave.",
+      ],
       sha256: "10edc7c0a6c1a60bc707de8aa5c69452fdaf72512113b5b58cc347ec3a4acc8d",
     },
   ],
@@ -40,3 +49,13 @@ export const modules = [{
 // Include each supported USB ID once so a wrong selection can be explained.
 export const usbFilters = modules.map(m => m.usb).filter((usb, index, all) =>
   all.findIndex(other => other.vendorId === usb.vendorId && other.productId === usb.productId) === index);
+
+// Releases are ordered newest first, including builds without version numbers.
+export function compareFirmware(releases, installed, selected) {
+  const current = releases.findIndex(r => r.version === installed);
+  const choice = releases.findIndex(r => r.version === selected);
+  if (choice < 0) return "Local file · Version unknown";
+  if (current < 0) return "Installed version unrecognized. Check the selected firmware before installing.";
+  if (choice === current) return current === 0 ? "Already up to date" : "Selected version already installed";
+  return choice < current ? "Update available" : "Older version selected";
+}

@@ -22,6 +22,14 @@
   #again { margin: 16px 0 0 }
   .complete h2 { margin-bottom: 6px }
   #installed { font-size: 15px; overflow-wrap: anywhere }
+  #installed div:not([hidden]):not(:empty) { display: flex; justify-content: space-between; gap: 12px }
+  #installed strong { text-align: right }
+  #comparison:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid #bdded4; font-weight: 600 }
+  #notes { margin: -4px 0 10px }
+  #notes summary { color: #08695b }
+  #notes ul { margin: 8px 0; padding-left: 20px; color: #4a544f }
+  #notes li + li { margin-top: 6px }
+  #result #rack { border-top: 1px solid #bdded4; margin-top: 14px; padding-top: 12px }
   #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
     border-left: 4px solid #d88b19; border-radius: 6px; color: #342a19; font-size: 15px }
   #instructions h3 { margin: 0 0 8px; font-size: 16px }
@@ -57,7 +65,11 @@
     <section class="step" id="connect-step" aria-labelledby="connect-title">
       <div aria-live="polite" aria-atomic="true">
         <h2 id="connect-title"><span class="badge" id="connect-badge">1</span><span id="connect-heading">Connect your module</span></h2>
-        <div id="installed" hidden>Installed firmware · <strong></strong></div>
+        <div id="installed" hidden>
+          <div>Installed <strong id="current-version"></strong></div>
+          <div id="available-row">Latest available <strong id="available"></strong></div>
+          <div id="comparison"></div>
+        </div>
       </div>
       <div id="setup">
         <label for="module">Module</label>
@@ -85,6 +97,10 @@
       <label for="firmware">Firmware version</label>
       <select id="firmware"></select>
       <input type="file" aria-label="Firmware update" accept=".hex" hidden disabled>
+      <details id="notes" hidden>
+        <summary>What’s new?</summary>
+        <ul id="changes"></ul>
+      </details>
       <button id="program" disabled>Install firmware</button>
       <progress hidden aria-label="Update progress"></progress>
       <output id="install-status"></output>
@@ -96,15 +112,16 @@
           In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
           select USB and connect. Under Erasing &amp; Programming, open the HEX file, enable Verify programming
           and select Start Programming. Avoid full chip erase and leave Option Bytes unchanged.
-          After verification, unplug USB and power on normally.</p>
+          After verification, unplug USB. With the rack switched off, reconnect rack power and reinstall the module before switching the rack on.</p>
       </details>
     </section>
   </div>
   <section id="finished" hidden aria-labelledby="result-title">
-    <div class="step complete" id="result" tabindex="-1" aria-labelledby="result-title" aria-describedby="verified restart">
+    <div class="step complete" id="result" tabindex="-1" aria-labelledby="result-title" aria-describedby="verified restart rack">
       <h2 id="result-title"><span class="badge" aria-hidden="true">✓</span><span id="outcome"></span></h2>
       <p id="verified"></p>
       <p id="restart"></p>
+      <p id="rack">Unplug USB. With the <strong>rack switched off</strong>, reconnect the rack power cable and reinstall the module. Then switch the rack on.</p>
     </div>
     <button id="again">Update another module</button>
   </section>
@@ -112,7 +129,7 @@
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
 </main>
 <script type="module">
-  import { modules, usbFilters } from "./js/modules.mjs";
+  import { modules, usbFilters, compareFirmware } from "./js/modules.mjs";
   import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
   import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
   import { connect, ModuleMismatchError, UsbAccessError } from "./js/dfu.mjs";
@@ -120,10 +137,21 @@
   const get = selector => document.querySelector(selector);
   const menu = get("#module"), firmware = get("#firmware");
   const file = get("input[type=file]"), button = get("#program");
-  const link = get("#connect"), installed = get("#installed strong");
+  const link = get("#connect"), installed = get("#current-version");
   const bar = get("progress"), help = get("#usb-help");
   const connectionStatus = get("#connect-status"), installStatus = get("#install-status");
-  let target, image, device, session;
+  let target, image, device, session, verifyOnly;
+  function refreshComparison() {
+    const latest = target?.releases?.[0];
+    get("#available-row").hidden = !latest;
+    get("#available").textContent = latest?.version ?? "";
+    const selected = session && image ? versionName(target, image.app) : null;
+    get("#comparison").textContent = selected
+      ? compareFirmware(target.releases ?? [], session.installed, selected) : "";
+    verifyOnly = Boolean(selected && selected === session.installed &&
+      target.releases?.some(r => r.version === selected));
+    button.textContent = verifyOnly ? "Verify and restart" : "Install firmware";
+  }
   function busy(value) {
     file.disabled = firmware.disabled = link.disabled = value || !target;
     const connected = Boolean(session);
@@ -132,6 +160,7 @@
     link.textContent = connected ? "Disconnect" : "Connect";
     get("#setup").hidden = connected;
     get("#installed").hidden = !connected;
+    refreshComparison();
     get("#connect-step").classList.toggle("complete", connected);
     get("#install-step").classList.toggle("pending", !connected);
     get("#connect-badge").textContent = connected ? "✓" : "1";
@@ -169,6 +198,14 @@
     return changeSource();
   }
   function changeSource() {
+    const notes = target.releases?.find(r => r.file === firmware.value)?.notes ?? [];
+    get("#notes").hidden = !notes.length;
+    get("#notes").open = false;
+    get("#changes").replaceChildren(...notes.map(note => {
+      const item = document.createElement("li");
+      item.textContent = note;
+      return item;
+    }));
     get("#recovery").hidden = true;
     get("#recovery").open = false;
     file.value = "";
@@ -300,14 +337,14 @@
         bar.max = total;
         bar.value = done;
         show(installStatus, phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
-      });
+      }, { verifyOnly });
       await disconnect();
       get("#outcome").textContent = updated ? "Update complete" : "Already installed";
       get("#verified").textContent = target.name + " · " + versionName(target, image.app) +
         (updated ? " — Installed and verified." : " — Verified. No changes needed.");
       get("#restart").textContent = restartAccepted
         ? target.name + " is starting in normal mode."
-        : "Automatic restart was not confirmed. If needed, unplug USB and power on normally.";
+        : "Automatic restart was not confirmed. The firmware was verified. Follow the steps below to restart.";
       get("#controls").hidden = true;
       get("#finished").hidden = false;
       get("#result").focus();

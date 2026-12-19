@@ -89,8 +89,8 @@ export async function connect(device, target, registry = modules) {
   // Both bootloaders execute Leave DFU on GETSTATUS after an empty DNLOAD.
   // A disconnect is expected at this point, even before the reply arrives.
   function session(installed, verifyAndProgram) {
-    async function program(image, progress) {
-      const updated = await verifyAndProgram(image, progress);
+    async function program(image, progress, { verifyOnly = false } = {}) {
+      const updated = await verifyAndProgram(image, progress, verifyOnly);
       progress("Starting normal mode", 100, 100);
       let restartAccepted = false;
       try {
@@ -137,7 +137,7 @@ export async function connect(device, target, registry = modules) {
     return label;
   }
 
-  async function program(image, progress) {
+  async function program(image, progress, verifyOnly) {
     const size = target.pageSize;
     const pages = [];
     for (let offset = 0; offset < image.app.length; offset += size) {
@@ -166,6 +166,7 @@ export async function connect(device, target, registry = modules) {
       progress("Verified", 100, 100);
       return false;
     }
+    if (verifyOnly) throw Error("Verification failed. No firmware was written.");
 
     // Invalidate first, including on retries in the same bootloader session.
     const steps = 3 + erase.length + changed.length + pages.length;
@@ -306,7 +307,7 @@ async function connectF411(target, candidates, { command, send, read, download }
     return version ?? target.name + " (unknown version)";
   }
 
-  async function program({ app }, progress) {
+  async function program({ app }, progress, verifyOnly) {
     if (app.length > capacity || !target.releases.some(r => r.bytes === app.length && r.crc32 === crc32(app)))
       throw Error("Unrecognized " + target.name + " firmware.");
     const flash = await inspect(f => progress("Checking installed firmware", f * 20, 100));
@@ -316,6 +317,7 @@ async function connectF411(target, candidates, { command, send, read, download }
       progress("Verified", 100, 100);
       return false;
     }
+    if (verifyOnly) throw Error("Verification failed. No firmware was written.");
 
     // Erase only changed sectors. If the vector table changes, restore it last.
     const changed = sectors.filter((start, i) =>

@@ -298,3 +298,18 @@ test("known ROM firmware is identified without strings, but a CRC alone is insuf
   await assert.rejects(connect(device, model, [model, conflicting]), /More than one module/);
   assert.deepEqual([erased, written], [[], []]);
 });
+
+test("Verify and restart never writes if the device changes after connection", async () => {
+  const flash = Buffer.alloc(meta + size, 255);
+  flash.set(image.app);
+  flash.set(image.manifest, meta);
+  for (const [model, data, mock] of [
+    [target, image, { flash, ...mockDevice(target, flash, size) }],
+    [darp, update, darpDevice()],
+  ]) {
+    const session = await connect(mock.device, model);
+    mock.flash[17000] ^= 1;
+    await assert.rejects(session.program(data, () => {}, { verifyOnly: true }), /No firmware was written/);
+    assert.deepEqual([mock.erased, mock.written, mock.restarts], [[], [], []]);
+  }
+});

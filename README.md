@@ -18,9 +18,10 @@ If several devices appear as `STM32 BOOTLOADER`, disconnect the others before co
 ## Check or update
 
 1. Click **Connect** and choose your device. This only reads the installed firmware. If you just wanted to check the version, click **Disconnect**.
-2. Review **Firmware version**, then click **Install firmware**. Keep USB connected until verification finishes.
+2. Compare **Installed** with **Latest available**. Choose a firmware version and expand **What’s new?** to see its release notes.
+3. Click **Install firmware**, or **Verify and restart** if the selected version is already installed. Keep USB connected until verification finishes.
 
-The updater skips writing if the firmware already matches. After verification, it asks the module to restart. If it doesn’t start, unplug USB and power it on normally.
+The updater skips writing if the firmware already matches. After verification, it asks the module to restart. Unplug USB and keep the rack switched off while reconnecting the power cable and reinstalling the module.
 
 ## Troubleshooting
 
