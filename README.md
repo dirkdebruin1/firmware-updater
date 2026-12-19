@@ -2,7 +2,9 @@
 
 **[Open the firmware updater](https://dirkdebruin1.github.io/firmware-updater/)** in Google Chrome or Microsoft Edge on a computer.
 
-Check the installed firmware and update **Resolve** or **DARP** over USB. The updater runs in your browser and loads the selected firmware automatically. You don’t need to download this repository or install an app.
+Check the firmware version on your Trilling module and install updates over USB directly from your browser. The updater loads the selected firmware automatically. You don’t need to download this repository or install an app.
+
+Check the **Module** menu for the latest list of supported modules. If yours isn’t listed, don’t select a different model.
 
 ## Before you connect
 
@@ -12,7 +14,9 @@ Check the installed firmware and update **Resolve** or **DARP** over USB. The up
 
 ## Enter update mode
 
-Select your module in the updater, then follow the matching instructions.
+Select your module and follow the instructions shown in the updater. The button to hold and the USB device name vary by model.
+
+### Currently supported modules
 
 | Module | While connecting USB | Device to select |
 | --- | --- | --- |
@@ -23,8 +27,8 @@ Other devices can also appear as `STM32 BOOTLOADER`. If you see several, disconn
 
 ## Check or install firmware
 
-1. Click **Connect** and choose the device listed above. This reads the installed firmware without changing it. If you only want to check the version, click **Disconnect** when you’re done.
-2. Review **Installed firmware** and **Firmware to install**. For Resolve, you can also choose a trusted local update file. The file stays on your computer.
+1. Click **Connect** and choose the USB device for your module. This reads the installed firmware without changing it. If you only want to check the version, click **Disconnect** when you’re done.
+2. Review **Installed firmware** and **Firmware to install**. If your module offers **Upload a different file (.hex)…**, you can also choose a trusted local update file. The file stays on your computer.
 3. Click **Install firmware**. **Keep USB connected until verification finishes.** The updater compares the selected firmware with the module and skips writing if they already match.
 4. After verification, the updater asks the module to restart in normal mode. If it doesn’t start, unplug USB and power it on normally.
 
