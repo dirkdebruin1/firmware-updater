@@ -11,9 +11,11 @@
   main.embedded { margin-block: 0 }
   h1 { margin: 0 0 24px; display: flex; align-items: center; gap: 10px; font: bold 13px monospace; letter-spacing: .1em }
   p { margin: 0 0 8px; font-size: 15px; color: #4a544f }
-  #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
+  .panel { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
     border-left: 4px solid #d88b19; border-radius: 6px; color: #342a19; font-size: 15px }
-  #instructions h2 { margin: 0 0 8px; font-size: 16px }
+  .panel h2 { margin: 0 0 8px; font-size: 16px }
+  #connection { background: #e9f7f1; border-color: #087666; color: #124e42 }
+  #connection p { margin: 8px 0 0; color: inherit }
   #instructions ol { margin: 0; padding-left: 1.4em }
   #instructions li { padding-left: 3px; overflow-wrap: anywhere }
   #instructions li + li { margin-top: 7px }
@@ -25,7 +27,6 @@
   button { background: #08695b; color: white; font-weight: 600; cursor: pointer; border: none }
   button:disabled { background: #e2e7e4; color: #59645f; cursor: default }
   #connect { background: white; color: #08695b; border: 1px solid currentColor }
-  #installed { display: block; margin-bottom: 22px; font-size: 15px }
   progress { width: 100%; accent-color: #08695b }
   output { display: block; color: #08695b; font-size: 15px }
   details { margin-top: 16px; font-size: 14px }
@@ -42,7 +43,7 @@
   <div id="controls" hidden>
     <label for="module">Module</label>
     <select id="module"></select>
-    <section id="instructions" aria-labelledby="setup-title">
+    <section id="instructions" class="panel" aria-labelledby="setup-title">
       <h2 id="setup-title">Put <span id="model"></span> in update mode</h2>
       <ol>
         <li><strong>Switch off the rack.</strong> Unplug all patch cables from the module.</li>
@@ -52,8 +53,14 @@
         <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
       </ol>
     </section>
+    <div aria-live="polite" aria-atomic="true">
+      <section id="connection" class="panel" hidden aria-labelledby="connection-title">
+        <h2 id="connection-title"><span aria-hidden="true">✓ </span><span id="connected-model"></span> connected</h2>
+        <div id="installed">Installed firmware · <strong></strong></div>
+        <p id="next-step"></p>
+      </section>
+    </div>
     <button id="connect" disabled>Connect</button>
-    <div id="installed" aria-live="polite">Installed firmware · <strong>Not connected</strong></div>
     <label for="firmware">Firmware to install</label>
     <select id="firmware"></select>
     <input type="file" aria-label="Firmware update" accept=".hex" hidden disabled>
@@ -96,15 +103,20 @@
     button.disabled = value || !image || !session;
     link.textContent = session ? "Disconnect" : "Connect";
     get("#instructions").hidden = Boolean(session);
+    get("#connection").hidden = !session;
   }
   function show(message, error = false) {
+    const inPanel = Boolean(session) && !error && bar.hidden;
+    get("#next-step").textContent = inPanel ? message : "";
+    get("#next-step").hidden = !inPanel;
     status.classList.toggle("error", error);
-    status.textContent = message;
+    status.textContent = inPanel ? "" : message;
   }
   for (const module of modules) menu.add(new Option(module.name));
   function reset() {
     target = modules[menu.selectedIndex];
     get("#model").textContent = target.name;
+    get("#connected-model").textContent = target.name;
     get("#hold").textContent = target.instructions.hold;
     get("#cable").textContent = target.instructions.cable;
     get("#release").textContent = target.instructions.release;
@@ -182,7 +194,7 @@
   async function disconnect() {
     const current = device;
     device = session = null;
-    installed.textContent = "Not connected";
+    installed.textContent = "";
     if (current?.opened) await current.close().catch(() => {});
   }
 
@@ -208,8 +220,8 @@
       show("Reading installed firmware…");
       session = await connect(device, target);
       installed.textContent = session.installed;
-      show(image ? "Connected. Check the selected version before installing." :
-        "Connected. Select a firmware file.");
+      show(image ? "Check the selected version below before installing." :
+        "Select a firmware file below.");
     } catch (error) {
       if (!device || error instanceof UsbAccessError) {
         const cancelled = !device && error.name === "NotFoundError";
