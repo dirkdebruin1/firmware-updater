@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { modules } from "../js/modules.mjs";
 import { parseUpdate, versionName } from "../js/image.mjs";
-import { connect } from "../js/dfu.mjs";
+import { connect, ModuleMismatchError } from "../js/dfu.mjs";
 
 const target = modules.find(m => m.name === "Resolve");
 const hex = new URL("../" + target.releases[0].file, import.meta.url);
@@ -241,4 +241,60 @@ test("disconnect during Leave DFU preserves successful verification", async () =
   assert.deepEqual(await session.program(update, () => {}), { updated: true, restartAccepted: false });
   assert.deepEqual(restarts, [0]);
   assert.ok(flash.subarray(0, update.app.length).equals(update.app));
+});
+
+test("selecting the wrong module names both models and offers both fixes without writing", async () => {
+  const d = darpDevice();
+  d.device.productName = "STM32  BOOTLOADER";
+  const r = mockDevice(target, Buffer.alloc(meta + size), size);
+  for (const [mock, selected, detected] of [[d, target, darp], [r, darp, target]]) {
+    await assert.rejects(connect(mock.device, selected), error => {
+      assert.ok(error instanceof ModuleMismatchError);
+      assert.ok(error.message.includes(`You selected ${selected.name}, but ${detected.name} is connected`));
+      assert.ok(error.message.includes(`Choose ${detected.name} under Module or connect ${selected.name}`));
+      assert.match(error.message, /click Connect again/);
+      return true;
+    });
+    assert.deepEqual([mock.erased, mock.written, mock.restarts], [[], [], []]);
+  }
+});
+
+test("a generic STM32 bootloader without recognizable firmware is never guessed to be DARP", async () => {
+  const { device, flash, erased, written } = darpDevice();
+  flash.fill(255, 8);
+  await assert.rejects(connect(device, target), error =>
+    error instanceof ModuleMismatchError && !error.message.includes("DARP") &&
+    error.message.includes("correct module") && error.message.includes("connect Resolve"));
+  await assert.rejects(connect({ ...device, productName: "Unknown" }, darp), ModuleMismatchError);
+  assert.deepEqual([erased, written], [[], []]);
+});
+
+test("a new module sharing the ROM bootloader is identified by its own markers", async () => {
+  const other = { ...darp, name: "Test module", firmwareMarkers: ["TEST-MODULE-ID"], releases: [] };
+  const registry = [target, darp, other];
+  const { device, flash, erased, written } = darpDevice();
+  flash.write(other.firmwareMarkers[0], 120000);
+  await assert.rejects(connect(device, darp, registry), /More than one module/);
+  flash.fill(255, 8, 120000);
+  await assert.rejects(connect(device, darp, registry), /Test module is connected/);
+  assert.equal((await connect(device, other, registry)).installed, "Test module (unknown version)");
+  assert.deepEqual([erased, written], [[], []]);
+});
+
+test("a future custom bootloader is recognized without opening the wrong device", async () => {
+  const other = { ...target, name: "Test module", product: "Test USB", usb: { vendorId: 1, productId: 2 } };
+  const device = { ...other.usb, productName: other.product };
+  await assert.rejects(connect(device, darp, [...modules, other]), /Test module is connected/);
+  await assert.rejects(connect(device, other, [other, { ...other, name: "Duplicate" }]), /More than one module/);
+});
+
+test("known ROM firmware is identified without strings, but a CRC alone is insufficient", async () => {
+  const { device, erased, written } = darpDevice();
+  const model = { ...darp, firmwareMarkers: [] };
+  assert.equal((await connect(device, model, [model])).installed, darp.releases[0].version);
+  const unknown = { ...model, releases: [{ ...model.releases[0], sha256: undefined }] };
+  await assert.rejects(connect(device, unknown, [unknown]), ModuleMismatchError);
+  const conflicting = { ...model, name: "Another model" };
+  await assert.rejects(connect(device, model, [model, conflicting]), /More than one module/);
+  assert.deepEqual([erased, written], [[], []]);
 });

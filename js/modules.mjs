@@ -20,8 +20,13 @@ export const modules = [{
 }, {
   name: "DARP",
   protocol: "stm32f411-rom",
+  firmwareMarkers: ["ARP1 Step Wrap", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
+  manualRecovery: true,
   releases: [
-    { version: "Build 69fefc7", bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex" },
+    {
+      version: "Build 69fefc7", bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
+      sha256: "10edc7c0a6c1a60bc707de8aa5c69452fdaf72512113b5b58cc347ec3a4acc8d",
+    },
   ],
   instructions: { ...usbSetup, hold: "the BOOT0 button on the back" },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
@@ -31,3 +36,7 @@ export const modules = [{
   appLimit: 0x08020000,
   ramEnd: 0x20020000,
 }];
+
+// Include each supported USB ID once so a wrong selection can be explained.
+export const usbFilters = modules.map(m => m.usb).filter((usb, index, all) =>
+  all.findIndex(other => other.vendorId === usb.vendorId && other.productId === usb.productId) === index);

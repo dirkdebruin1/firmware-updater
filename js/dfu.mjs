@@ -1,11 +1,36 @@
 import { crc32, versionName } from "./image.mjs";
+import { modules } from "./modules.mjs";
 
 // Matches firmware/Targets/f103-usb-boot/Src/boot_dfu.c.
 export class UsbAccessError extends Error {}
 
-export async function connect(device, target) {
-  if (device.vendorId !== target.usb.vendorId || device.productId !== target.usb.productId ||
-      device.productName?.trim().replace(/\s+/g, " ") !== target.product) throw Error("Expected " + target.product + ".");
+export class ModuleMismatchError extends Error {
+  constructor(selected, detected, reason = "The connected device could not be identified.") {
+    const description = detected ? `You selected ${selected.name}, but ${detected.name} is connected.`
+      : `You selected ${selected.name}. ${reason}`;
+    const choice = detected ? detected.name : "the correct module";
+    super(`${description} Choose ${choice} under Module or connect ${selected.name} in update mode. Then click Connect again.`);
+  }
+}
+
+function requireMatch(selected, matches, reason) {
+  if (matches.length > 1) throw new ModuleMismatchError(selected, null, "More than one module matches this device.");
+  if (!matches.length) throw new ModuleMismatchError(selected, null, reason);
+  if (matches[0] !== selected) throw new ModuleMismatchError(selected, matches[0]);
+}
+
+export async function connect(device, target, registry = modules) {
+  const product = device.productName?.trim().replace(/\s+/g, " ");
+  const candidates = registry.filter(m => device.vendorId === m.usb.vendorId &&
+    device.productId === m.usb.productId && product === m.product);
+  const rom = candidates.length > 0 && candidates.every(m => m.protocol === "stm32f411-rom");
+  if (!rom) {
+    // Custom bootloaders must have a unique product identity.
+    requireMatch(target, candidates);
+  } else if (candidates.some(m => m.app !== 0x08000000 || m.appLimit !== 0x08020000)) {
+    // Never use a generic USB product alone or probe an unconfigured memory range.
+    throw new ModuleMismatchError(target);
+  }
   let iface;
   try {
     await device.open();
@@ -14,13 +39,13 @@ export async function connect(device, target) {
       a.interfaceClass === 0xfe && a.interfaceSubclass === 1 && a.interfaceProtocol === 2);
     if (iface) {
       await device.claimInterface(iface.interfaceNumber);
-      if (target.protocol === "stm32f411-rom" && iface.alternate.alternateSetting !== 0)
+      if (rom && iface.alternate.alternateSetting !== 0)
         await device.selectAlternateInterface(iface.interfaceNumber, 0);
     }
   } catch (error) {
     throw new UsbAccessError("Cannot access the USB device. " + error.message, { cause: error });
   }
-  if (!iface) throw Error("No DFU interface.");
+  if (!iface) throw new ModuleMismatchError(target, null, "The device is not in update mode.");
 
   const setup = (request, value = 0) => ({
     requestType: "class", recipient: "interface", index: iface.interfaceNumber, request, value
@@ -56,7 +81,7 @@ export async function connect(device, target) {
     return download(0, data);
   }
 
-  if (target.protocol === "stm32f411-rom") await checkDarpLayout(device, iface);
+  if (rom) await checkF411Layout(device, iface, target);
   const [state] = await read(5, 1);
   if (state === 10) await send(4); // Clear error
   else if (state !== 2) await send(6); // Abort previous transfer
@@ -81,9 +106,9 @@ export async function connect(device, target) {
     return { installed, program };
   }
 
-  if (target.protocol === "stm32f411-rom") {
-    const darp = await connectDarp(target, { command, send, read, download });
-    return session(darp.installed, darp.program);
+  if (rom) {
+    const result = await connectF411(target, candidates, { command, send, read, download });
+    return session(result.installed, result.program);
   }
 
   // ABORT switches transfer direction while preserving the address pointer.
@@ -175,11 +200,9 @@ export async function connect(device, target) {
   return session(await inspect(), program);
 }
 
-// DARP uses the factory DfuSe bootloader. Its USB IDs are generic, so
-// require both the F411 flash layout and evidence of an existing DARP app.
-async function checkDarpLayout(device, iface) {
+async function checkF411Layout(device, iface, target) {
   if (iface.alternate.alternateSetting !== 0)
-    throw Error("Could not select DARP internal flash.");
+    throw Error("Could not select internal flash.");
   let name = iface.alternate.interfaceName;
   if (!name?.trim()) {
     // WebUSB can omit interface names. Read iInterface from the active
@@ -187,12 +210,12 @@ async function checkDarpLayout(device, iface) {
     try {
       name = await readFlashName(device, iface.interfaceNumber);
     } catch (error) {
-      throw new UsbAccessError("Could not read the DARP flash layout. " + error.message);
+      throw new UsbAccessError("Could not read the flash layout. " + error.message);
     }
   }
   const layout = name.replace(/[\s\0]/g, "");
   if (!/^@InternalFlash\/0x08000000\/04\*016Kg,01\*064Kg,03\*128Kg$/i.test(layout))
-    throw Error("Unexpected memory layout (" + name + "). Select the DARP bootloader.");
+    throw new ModuleMismatchError(target, null, "Unexpected memory layout.");
 }
 
 async function readFlashName(device, interfaceNumber) {
@@ -229,12 +252,14 @@ async function readFlashName(device, interfaceNumber) {
   throw Error("Missing internal flash descriptor.");
 }
 
-async function connectDarp(target, { command, send, read, download }) {
+async function connectF411(target, candidates, { command, send, read, download }) {
   const blockSize = 2048;
-  const capacity = target.appLimit - target.app;
+  // Read once using the detected bootloader layout, independent of the menu.
+  const { app: base, appLimit } = candidates[0];
+  const capacity = appLimit - base;
   const sectors = [0, 16384, 32768, 49152, 65536];
   async function inspect(report) {
-    await command(0x21, target.app);
+    await command(0x21, base);
     await send(6);
     const flash = new Uint8Array(capacity);
     for (let offset = 0; offset < capacity; offset += blockSize) {
@@ -245,24 +270,47 @@ async function connectDarp(target, { command, send, read, download }) {
     return flash;
   }
 
-  function identify(flash) {
-    const words = new DataView(flash.buffer);
+  async function identify(flash) {
+    const words = new DataView(flash.buffer, flash.byteOffset, flash.byteLength);
     const reset = words.getUint32(4, true);
     const text = new TextDecoder().decode(flash);
-    if (words.getUint32(0, true) !== target.ramEnd || !(reset & 1) ||
-        reset < target.app || reset >= target.appLimit ||
-        !["ARP1 Step Wrap", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="]
-          .every(marker => text.includes(marker)))
-      throw Error("Could not identify DARP firmware. No changes made. For recovery, use STM32CubeProgrammer.");
-    return target.releases.find(r => crc32(flash.subarray(0, r.bytes)) === r.crc32)?.version
-      ?? "DARP (unknown version)";
+    const matches = [];
+    let version;
+    for (const model of candidates) {
+      if (words.getUint32(0, true) !== model.ramEnd || !(reset & 1) ||
+          reset < model.app || reset >= model.appLimit) continue;
+
+      // Fingerprint application bytes only, excluding unused flash and HEX formatting.
+      let known;
+      for (const release of model.releases ?? []) {
+        if (release.bytes > capacity || reset >= model.app + release.bytes) continue;
+        const app = flash.subarray(0, release.bytes);
+        if (crc32(app) !== release.crc32) continue;
+        if (release.sha256) {
+          const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", app));
+          const hex = Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+          if (hex !== release.sha256) continue;
+        }
+        known = release;
+        break;
+      }
+      // Older builds may predate the release list. Never accept a CRC alone.
+      const markers = model.firmwareMarkers;
+      if (known?.sha256 || (markers?.length && markers.every(s => typeof s === "string" && s.trim() && text.includes(s)))) {
+        matches.push(model);
+        version = known?.version;
+      }
+    }
+    requireMatch(target, matches, candidates.includes(target)
+      ? "Could not identify " + target.name + " firmware." : undefined);
+    return version ?? target.name + " (unknown version)";
   }
 
   async function program({ app }, progress) {
     if (app.length > capacity || !target.releases.some(r => r.bytes === app.length && r.crc32 === crc32(app)))
-      throw Error("Unrecognized DARP firmware.");
+      throw Error("Unrecognized " + target.name + " firmware.");
     const flash = await inspect(f => progress("Checking installed firmware", f * 20, 100));
-    identify(flash);
+    await identify(flash);
     const matches = data => app.every((byte, i) => byte === data[i]);
     if (matches(flash)) {
       progress("Verified", 100, 100);
@@ -274,7 +322,7 @@ async function connectDarp(target, { command, send, read, download }) {
       app.subarray(start, sectors[i + 1]).some((byte, j) => byte !== flash[start + j]));
     const blocks = [];
     for (const start of changed) {
-      progress("Preparing DARP", 20, 100);
+      progress("Preparing " + target.name, 20, 100);
       await command(0x41, target.app + start);
       const end = Math.min(app.length, sectors[sectors.indexOf(start) + 1] ?? capacity);
       for (let offset = start; offset < end; offset += blockSize) blocks.push(offset);
@@ -287,9 +335,9 @@ async function connectDarp(target, { command, send, read, download }) {
     }
     await send(6);
     const result = await inspect(f => progress("Checking the installation", 80 + f * 19, 100));
-    if (!matches(result)) throw Error("DARP verification failed.");
+    if (!matches(result)) throw Error(target.name + " verification failed.");
     progress("Verified", 100, 100);
     return true;
   }
-  return { installed: identify(await inspect()), program };
+  return { installed: await identify(await inspect()), program };
 }

@@ -112,10 +112,10 @@
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
 </main>
 <script type="module">
-  import { modules } from "./js/modules.mjs";
+  import { modules, usbFilters } from "./js/modules.mjs";
   import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
   import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
-  import { connect, UsbAccessError } from "./js/dfu.mjs";
+  import { connect, ModuleMismatchError, UsbAccessError } from "./js/dfu.mjs";
 
   const get = selector => document.querySelector(selector);
   const menu = get("#module"), firmware = get("#firmware");
@@ -192,7 +192,7 @@
       image = parseUpdate(await source.text(), target);
       if (firmware.value && versionName(target, image.app) !== target.releases[firmware.selectedIndex].version)
         throw Error("The firmware file does not match the selected release.");
-      if (target.protocol === "stm32f411-rom") {
+      if (target.manualRecovery) {
         get("#download").href = firmware.value;
         get("#recovery").hidden = false;
       }
@@ -258,13 +258,15 @@
         await disconnect();
         return show(connectionStatus, "Disconnected.");
       }
-      device = await navigator.usb.requestDevice({ filters: [target.usb] });
-      show(connectionStatus, "Reading installed firmware…");
+      device = await navigator.usb.requestDevice({ filters: usbFilters });
+      show(connectionStatus, "Checking the module and reading firmware…");
       session = await connect(device, target);
       installed.textContent = session.installed;
       show(connectionStatus, "");
     } catch (error) {
-      if (!device || error instanceof UsbAccessError) {
+      if (error instanceof ModuleMismatchError) {
+        show(connectionStatus, error.message, true);
+      } else if (!device || error instanceof UsbAccessError) {
         const cancelled = !device && error.name === "NotFoundError";
         const blocked = !device && ["SecurityError", "NotAllowedError"].includes(error.name);
         show(connectionStatus, cancelled ? "No device selected." : blocked ?
@@ -314,8 +316,12 @@
       const usbError = !session || error instanceof UsbAccessError ||
         ["NetworkError", "NotFoundError", "InvalidStateError", "SecurityError", "NotAllowedError"].includes(error.name);
       show(installStatus, "");
-      show(usbError ? connectionStatus : installStatus,
-        error.message + " Reconnect in update mode and try again.", true);
+      if (error instanceof ModuleMismatchError) {
+        show(connectionStatus, error.message, true);
+      } else {
+        show(usbError ? connectionStatus : installStatus,
+          error.message + " Reconnect in update mode and try again.", true);
+      }
       await disconnect();
     } finally {
       busy(false);

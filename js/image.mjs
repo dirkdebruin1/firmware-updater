@@ -48,7 +48,7 @@ export function parseUpdate(text, target) {
     if (!eof || seen.subarray(0, length).includes(0) || word(0) !== target.ramEnd ||
         entry !== reset || !(reset & 1) || reset < target.app || reset >= target.app + length ||
         !target.releases.some(r => r.bytes === length && r.crc32 === crc32(app)))
-      throw Error("This file does not match a bundled DARP release.");
+      throw Error("This file does not match a bundled " + target.name + " release.");
     return { app };
   }
   const capacity = target.manifest - target.app;
