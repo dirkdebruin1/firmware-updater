@@ -11,6 +11,13 @@
   main.embedded { margin-block: 0 }
   h1 { margin: 0 0 24px; display: flex; align-items: center; gap: 10px; font: bold 13px monospace; letter-spacing: .1em }
   p { margin: 0 0 8px; font-size: 15px; color: #4a544f }
+  #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
+    border-left: 4px solid #d88b19; border-radius: 6px; color: #342a19; font-size: 15px }
+  #instructions h2 { margin: 0 0 8px; font-size: 16px }
+  #instructions ol { margin: 0; padding-left: 1.4em }
+  #instructions li { padding-left: 3px; overflow-wrap: anywhere }
+  #instructions li + li { margin-top: 7px }
+  #instructions li::marker { color: #855000; font-weight: 700 }
   label { font-size: 14px; font-weight: 600 }
   select { background: white; color: inherit; cursor: pointer }
   input[type=file], button, select { font: inherit; width: 100%; padding: 12px; border: 1px solid #c8ceca; border-radius: 7px; margin: 8px 0 16px }
@@ -35,7 +42,15 @@
   <div id="controls" hidden>
     <label for="module">Module</label>
     <select id="module"></select>
-    <p id="instructions"></p>
+    <section id="instructions" aria-labelledby="setup-title">
+      <h2 id="setup-title">Put <span id="model"></span> in update mode</h2>
+      <ol>
+        <li><strong>Switch off the rack.</strong> Disconnect all cables from the module, including <strong>rack power</strong>.</li>
+        <li>Press and hold <strong id="hold"></strong>. Keep holding it while you plug in a <strong id="cable"></strong>.</li>
+        <li id="release"></li>
+        <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
+      </ol>
+    </section>
     <button id="connect" disabled>Connect</button>
     <div id="installed" aria-live="polite">Installed firmware · <strong>Not connected</strong></div>
     <label for="firmware">Firmware to install</label>
@@ -88,7 +103,11 @@
   for (const module of modules) menu.add(new Option(module.name));
   function reset() {
     target = modules[menu.selectedIndex];
-    get("#instructions").textContent = target.instructions;
+    get("#model").textContent = target.name;
+    get("#hold").textContent = target.instructions.hold;
+    get("#cable").textContent = target.instructions.cable;
+    get("#release").textContent = target.instructions.release;
+    get("#usb-name").textContent = target.product;
     firmware.replaceChildren();
     for (const release of target.releases ?? []) {
       firmware.add(new Option(release.version, release.file));

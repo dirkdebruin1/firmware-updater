@@ -3,7 +3,11 @@ export const modules = [{
   releases: [
     { version: "v0.1.1", bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex" },
   ],
-  instructions: "Switch off the rack and disconnect all cables, including rack power. Hold the front encoder while connecting USB, then release it. The screen stays blank.",
+  instructions: {
+    hold: "the front encoder",
+    cable: "USB data cable",
+    release: "Release the encoder once USB is connected. The screen should stay blank.",
+  },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
   product: "Chord-seq USB updater",
   board: 0x01030001,
@@ -18,7 +22,11 @@ export const modules = [{
   releases: [
     { version: "Build 69fefc7", bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex" },
   ],
-  instructions: "Switch off the rack and disconnect all cables, including rack power. Hold BOOT0 on the back of DARP while connecting a USB-C data cable. Release BOOT0 once your computer detects the module. Click Connect and select STM32 BOOTLOADER.",
+  instructions: {
+    hold: "the BOOT0 button on the back",
+    cable: "USB-C data cable",
+    release: "Release BOOT0 when your computer detects DARP.",
+  },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
   product: "STM32 BOOTLOADER",
   app: 0x08000000,
