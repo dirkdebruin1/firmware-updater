@@ -11,7 +11,7 @@ Select your model in the **Module** menu. If it isn’t listed, stop here. Plug 
 | Module | Enter update mode | Select after clicking **Connect** |
 | --- | --- | --- |
 | Resolve | Hold the front encoder while connecting USB, then release it. The screen stays blank. | `Chord-seq USB updater` |
-| DARP | Hold the rear **BOOT0** button while plugging USB-C into DARP. Keep holding for a few seconds, then release. | `STM32 BOOTLOADER` |
+| DARP | Hold the rear **BOOT0** button while plugging USB-C into DARP. Keep holding for a few seconds, then release. The screen stays blank. | `STM32 BOOTLOADER` |
 
 If several devices appear as `STM32 BOOTLOADER`, disconnect the others before continuing.
 

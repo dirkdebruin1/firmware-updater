@@ -25,7 +25,7 @@ export const modules = [{
   instructions: {
     hold: "the BOOT0 button on the back",
     cable: "USB-C data cable",
-    release: "Keep holding for a few seconds, then release BOOT0.",
+    release: "Keep holding for a few seconds, then release BOOT0. The screen should stay blank.",
   },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
   product: "STM32 BOOTLOADER",
