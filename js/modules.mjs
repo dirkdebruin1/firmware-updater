@@ -7,7 +7,8 @@ export const modules = [{
   name: "Resolve",
   releases: [
     {
-      version: "v0.1.1", bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex",
+      version: "v0.1.1", date: "2026-12-15",
+      bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex",
       notes: [
         "Hold Shift + Grid and turn the encoder to set the grid length from 1 to 32 tiles. Shortening the grid keeps hidden notes.",
         "Hold Shift + Sets and scroll past slot 16 to clear the current chromatic bank, scale bank or both. This clears hidden tiles too. Saved sets stay intact.",
@@ -30,7 +31,8 @@ export const modules = [{
   manualRecovery: true,
   releases: [
     {
-      version: "Build 69fefc7", bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
+      version: "Build 69fefc7", date: "2026-09-02",
+      bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
       notes: [
         "Adds latch mode and prevents duplicate MIDI Note On messages when the same scale note is latched in more than one octave.",
       ],
@@ -49,6 +51,14 @@ export const modules = [{
 // Include each supported USB ID once so a wrong selection can be explained.
 export const usbFilters = modules.map(m => m.usb).filter((usb, index, all) =>
   all.findIndex(other => other.vendorId === usb.vendorId && other.productId === usb.productId) === index);
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+});
+
+export function releaseLabel({ version, date }) {
+  return `${version} · ${dateFormat.format(new Date(date))}`;
+}
 
 // Releases are ordered newest first, including builds without version numbers.
 export function compareFirmware(releases, installed, selected) {

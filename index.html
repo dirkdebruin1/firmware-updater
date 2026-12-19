@@ -105,8 +105,8 @@
       <progress hidden aria-label="Update progress"></progress>
       <output id="install-status"></output>
       <details id="recovery" hidden>
-        <summary>DARP manual update and recovery</summary>
-        <p>Use this option if the updater cannot recognize DARP or an update was interrupted.</p>
+        <summary>Recover DARP</summary>
+        <p>Only continue if you have confirmed the module is DARP. Try reconnecting in update mode first. If that fails, follow these manual recovery steps.</p>
         <a id="download" download>Download the selected DARP firmware (.hex)</a>
         <p>Disconnect from the updater. Hold BOOT0 while reconnecting USB-C to DARP. Keep holding for a few seconds, then release. The screen should stay blank.
           In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
@@ -128,11 +128,29 @@
   <output id="compatibility">Loading…</output>
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
 </main>
+<script>
+  window.addEventListener("load", () => {
+    const status = document.querySelector("#compatibility");
+    if (!status.hidden && status.textContent === "Loading…") {
+      status.textContent = "The updater could not start. Reload the page to try again.";
+      status.classList.add("error");
+    }
+  });
+</script>
+<!-- Keep the page and USB driver on the same module registry. -->
+<script type="importmap">
+{
+  "imports": {
+    "./js/modules.mjs": "./js/modules.mjs?v=2",
+    "./js/dfu.mjs": "./js/dfu.mjs?v=2"
+  }
+}
+</script>
 <script type="module">
-  import { modules, usbFilters, compareFirmware } from "./js/modules.mjs";
+  import { modules, usbFilters, compareFirmware, releaseLabel } from "./js/modules.mjs";
   import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
   import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
-  import { connect, ModuleMismatchError, UsbAccessError } from "./js/dfu.mjs";
+  import { connect, ModuleMismatchError, UnidentifiedFirmwareError, UsbAccessError } from "./js/dfu.mjs";
 
   const get = selector => document.querySelector(selector);
   const menu = get("#module"), firmware = get("#firmware");
@@ -141,6 +159,8 @@
   const bar = get("progress"), help = get("#usb-help");
   const connectionStatus = get("#connect-status"), installStatus = get("#install-status");
   let target, image, device, session, verifyOnly;
+  const recovery = get("#recovery");
+  let recoveryNeeded = false;
   function refreshComparison() {
     const latest = target?.releases?.[0];
     get("#available-row").hidden = !latest;
@@ -155,6 +175,9 @@
   function busy(value) {
     file.disabled = firmware.disabled = link.disabled = value || !target;
     const connected = Boolean(session);
+    recovery.hidden = value || !target?.manualRecovery || !recoveryNeeded || !image;
+    if (recovery.hidden) recovery.open = false;
+    else get("#download").href = firmware.value;
     menu.disabled = value || connected;
     button.disabled = value || !image || !connected;
     link.textContent = connected ? "Disconnect" : "Connect";
@@ -172,6 +195,7 @@
   }
   for (const module of modules) menu.add(new Option(module.name, module.name));
   function reset() {
+    recoveryNeeded = false;
     target = modules.find(module => module.name === menu.value);
     get("#instructions").hidden = get("#install-step").hidden = !target;
     show(connectionStatus, "");
@@ -191,7 +215,7 @@
     get("#release").textContent = target.instructions.release;
     get("#usb-name").textContent = target.product;
     for (const release of target.releases ?? []) {
-      firmware.add(new Option(release.version, release.file));
+      firmware.add(new Option(releaseLabel(release), release.file));
     }
     if (target.protocol !== "stm32f411-rom") firmware.add(new Option("Upload a different file (.hex)…", ""));
     firmware.selectedIndex = 0;
@@ -206,8 +230,6 @@
       item.textContent = note;
       return item;
     }));
-    get("#recovery").hidden = true;
-    get("#recovery").open = false;
     file.value = "";
     file.hidden = Boolean(firmware.value);
     return loadImage();
@@ -229,10 +251,6 @@
       image = parseUpdate(await source.text(), target);
       if (firmware.value && versionName(target, image.app) !== target.releases[firmware.selectedIndex].version)
         throw Error("The firmware file does not match the selected release.");
-      if (target.manualRecovery) {
-        get("#download").href = firmware.value;
-        get("#recovery").hidden = false;
-      }
       show(installStatus, "");
     } catch (error) {
       image = null;
@@ -287,6 +305,7 @@
 
   link.onclick = async () => {
     busy(true);
+    recoveryNeeded = false;
     bar.hidden = help.hidden = true;
     show(connectionStatus, "");
     if (image) show(installStatus, "");
@@ -301,6 +320,7 @@
       installed.textContent = session.installed;
       show(connectionStatus, "");
     } catch (error) {
+      recoveryNeeded = error instanceof UnidentifiedFirmwareError;
       if (error instanceof ModuleMismatchError) {
         show(connectionStatus, error.message, true);
       } else if (!device || error instanceof UsbAccessError) {
@@ -330,6 +350,7 @@
 
   button.onclick = async () => {
     if (!session || !image) return;
+    let writeStarted = false;
     busy(true);
     try {
       const { updated, restartAccepted } = await session.program(image, (phase, done, total) => {
@@ -337,7 +358,7 @@
         bar.max = total;
         bar.value = done;
         show(installStatus, phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
-      }, { verifyOnly });
+      }, { verifyOnly, onWriteStart: () => { writeStarted = true; } });
       await disconnect();
       get("#outcome").textContent = updated ? "Update complete" : "Already installed";
       get("#verified").textContent = target.name + " · " + versionName(target, image.app) +
@@ -350,6 +371,7 @@
       get("#result").focus();
     } catch (error) {
       bar.hidden = true;
+      recoveryNeeded = writeStarted || error instanceof UnidentifiedFirmwareError;
       const usbError = !session || error instanceof UsbAccessError ||
         ["NetworkError", "NotFoundError", "InvalidStateError", "SecurityError", "NotAllowedError"].includes(error.name);
       show(installStatus, "");

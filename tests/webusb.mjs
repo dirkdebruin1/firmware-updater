@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { modules } from "../js/modules.mjs";
 import { parseUpdate, versionName } from "../js/image.mjs";
-import { connect, ModuleMismatchError } from "../js/dfu.mjs";
+import { connect, ModuleMismatchError, UnidentifiedFirmwareError } from "../js/dfu.mjs";
 
 const target = modules.find(m => m.name === "Resolve");
 const hex = new URL("../" + target.releases[0].file, import.meta.url);
@@ -174,6 +174,33 @@ test("DARP rejects unrelated hardware and checks identity again before erase", a
   device.configuration.interfaces[0].alternate.interfaceName = "@Internal Flash /0x08000000/128*001Kg";
   await assert.rejects(connect(device, darp), /memory layout/);
   assert.deepEqual(erased, []);
+});
+
+test("DARP recovery distinguishes blank firmware from a wrong device or layout", async () => {
+  const { device, flash } = darpDevice();
+  flash.fill(255);
+  await assert.rejects(connect(device, darp), UnidentifiedFirmwareError);
+  const mismatch = error => error instanceof ModuleMismatchError && !(error instanceof UnidentifiedFirmwareError);
+  await assert.rejects(connect({ ...device, productName: target.product }, darp), mismatch);
+  device.configuration.interfaces[0].alternate.interfaceName = "Unexpected flash";
+  await assert.rejects(connect(device, darp), mismatch);
+});
+
+test("DARP signals possible interruption only once an erase is about to start", async () => {
+  const { device, flash } = darpDevice();
+  const session = await connect(device, darp);
+  flash[17000] ^= 1;
+  let started = false;
+  const onWriteStart = () => { started = true; };
+  await assert.rejects(session.program(update, () => {}, { verifyOnly: true, onWriteStart }), /No firmware was written/);
+  assert.equal(started, false);
+  const transfer = device.controlTransferOut;
+  device.controlTransferOut = (setup, data) => {
+    if (data?.[0] === 0x41) throw Error("USB disconnected");
+    return transfer(setup, data);
+  };
+  await assert.rejects(session.program(update, () => {}, { onWriteStart }), /USB disconnected/);
+  assert.equal(started, true);
 });
 
 test("DARP detects failed verification and only erases the changed sector", async () => {

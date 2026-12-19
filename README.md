@@ -27,6 +27,6 @@ The updater skips writing if the firmware already matches. After verification, i
 
 - **No device listed?** Close the picker and expand **USB connection help**. Try another data cable and close other apps using the module.
 - **Unknown version?** Older builds may still work even if the updater doesn’t recognize them.
-- **Update interrupted?** Reconnect in update mode and retry. For DARP, see **DARP manual update and recovery** in the updater.
+- **Update interrupted?** Reconnect in update mode and retry. If a DARP update fails during writing or verification, or the updater cannot identify its firmware, expand **Recover DARP** under Install firmware for manual recovery.
 
 [© 2026 Trilling](COPYRIGHT.md)

@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { modules, compareFirmware } from "../js/modules.mjs";
+import { modules, compareFirmware, releaseLabel } from "../js/modules.mjs";
 import { parseUpdate, versionName } from "../js/image.mjs";
 
 test("every bundled release has notes and matches its firmware file", () => {
   for (const target of modules) {
     for (const release of target.releases ?? []) {
+      assert.equal(new Date(release.date).toISOString().slice(0, 10), release.date, release.file);
       assert.ok(release.notes?.length && release.notes.every(note => note.trim()), release.file);
       const hex = readFileSync(new URL("../" + release.file, import.meta.url), "utf8");
       const { app } = parseUpdate(hex, target);
@@ -17,6 +18,12 @@ test("every bundled release has notes and matches its firmware file", () => {
       }
     }
   }
+});
+
+test("dropdown labels include the calendar date without changing version identifiers", () => {
+  const release = { version: "Build abc", date: "2026-12-15" };
+  assert.equal(releaseLabel(release), "Build abc · 15 Dec 2026");
+  assert.equal(release.version, "Build abc");
 });
 
 const releases = [{ version: "v1.1" }, { version: "Build abc" }];

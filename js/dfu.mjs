@@ -13,6 +13,8 @@ export class ModuleMismatchError extends Error {
   }
 }
 
+export class UnidentifiedFirmwareError extends ModuleMismatchError {}
+
 function requireMatch(selected, matches, reason) {
   if (matches.length > 1) throw new ModuleMismatchError(selected, null, "More than one module matches this device.");
   if (!matches.length) throw new ModuleMismatchError(selected, null, reason);
@@ -89,8 +91,8 @@ export async function connect(device, target, registry = modules) {
   // Both bootloaders execute Leave DFU on GETSTATUS after an empty DNLOAD.
   // A disconnect is expected at this point, even before the reply arrives.
   function session(installed, verifyAndProgram) {
-    async function program(image, progress, { verifyOnly = false } = {}) {
-      const updated = await verifyAndProgram(image, progress, verifyOnly);
+    async function program(image, progress, { verifyOnly = false, onWriteStart } = {}) {
+      const updated = await verifyAndProgram(image, progress, verifyOnly, onWriteStart);
       progress("Starting normal mode", 100, 100);
       let restartAccepted = false;
       try {
@@ -302,12 +304,13 @@ async function connectF411(target, candidates, { command, send, read, download }
         version = known?.version;
       }
     }
-    requireMatch(target, matches, candidates.includes(target)
-      ? "Could not identify " + target.name + " firmware." : undefined);
+    if (!matches.length && candidates.includes(target))
+      throw new UnidentifiedFirmwareError(target, null, "Could not identify " + target.name + " firmware.");
+    requireMatch(target, matches);
     return version ?? target.name + " (unknown version)";
   }
 
-  async function program({ app }, progress, verifyOnly) {
+  async function program({ app }, progress, verifyOnly, onWriteStart) {
     if (app.length > capacity || !target.releases.some(r => r.bytes === app.length && r.crc32 === crc32(app)))
       throw Error("Unrecognized " + target.name + " firmware.");
     const flash = await inspect(f => progress("Checking installed firmware", f * 20, 100));
@@ -323,6 +326,7 @@ async function connectF411(target, candidates, { command, send, read, download }
     const changed = sectors.filter((start, i) =>
       app.subarray(start, sectors[i + 1]).some((byte, j) => byte !== flash[start + j]));
     const blocks = [];
+    onWriteStart?.();
     for (const start of changed) {
       progress("Preparing " + target.name, 20, 100);
       await command(0x41, target.app + start);
