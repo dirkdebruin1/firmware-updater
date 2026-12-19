@@ -32,11 +32,11 @@
   #result #rack { border-top: 1px solid #bdded4; margin-top: 14px; padding-top: 12px }
   #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
     border-left: 4px solid #d88b19; border-radius: 6px; color: #342a19; font-size: 15px }
-  #instructions h3 { margin: 0 0 8px; font-size: 16px; font-weight: normal }
+  #instructions h3 { margin: 0 0 8px; font-size: 16px }
   #instructions ol { margin: 0; padding-left: 1.4em }
   #instructions li { padding-left: 3px; overflow-wrap: anywhere }
   #instructions li + li { margin-top: 7px }
-  #instructions li::marker { color: #855000 }
+  #instructions li::marker { color: #855000; font-weight: 700 }
   label { font-size: 14px; font-weight: 600 }
   select { background: white; color: inherit; cursor: pointer }
   input[type=file], button, select { font: inherit; width: 100%; padding: 12px; border: 1px solid #c8ceca; border-radius: 7px; margin: 8px 0 16px }
@@ -80,8 +80,8 @@
           <h3 id="setup-title">Put <span id="model"></span> in update mode</h3>
           <ol>
             <li>Switch off the rack. Unplug the patch cables and remove the module to reach the rear USB port. Disconnect the rack power cable before plugging in USB.</li>
-            <li>Plug a <span id="cable"></span> into your computer. Hold down <span id="hold"></span> while plugging the other end into the module. <span id="release"></span></li>
-            <li>Click Connect and select <span id="usb-name"></span>.</li>
+            <li>Plug a <span id="cable"></span> into your computer. Hold down <strong id="hold"></strong> while plugging the other end into the module. <span id="release"></span></li>
+            <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
           </ol>
         </section>
       </div>
