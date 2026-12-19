@@ -4,7 +4,7 @@
 
 ## Connect your module
 
-**Switch off the rack and disconnect all cables from the module, including rack power.** Leave rack power disconnected throughout the update.
+**Switch off the rack** and unplug all patch cables from the module. Remove the module from the rack to reach the USB port on the back. **Disconnect the rack power cable before plugging in USB** and leave it disconnected throughout the update.
 
 Select your model in the **Module** menu. If it isn’t listed, stop here. Use a USB data cable and follow the instructions for your model.
 
