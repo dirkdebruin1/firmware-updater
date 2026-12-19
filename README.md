@@ -6,12 +6,12 @@
 
 **Switch off the rack** and unplug all patch cables from the module. Remove the module from the rack to reach the USB port on the back. **Disconnect the rack power cable before plugging in USB** and leave it disconnected throughout the update.
 
-Select your model in the **Module** menu. If it isn’t listed, stop here. Plug a USB data cable into your computer first, then follow the instructions for your model.
+Select your model in the **Module** menu. If it isn’t listed, stop here. Plug a **USB-C data cable** into your computer. Hold down the button listed below while plugging the other end into your module. Keep holding for a few seconds, then release. The screen should stay blank.
 
-| Module | Enter update mode | Select after clicking **Connect** |
+| Module | Button to hold | Select after clicking **Connect** |
 | --- | --- | --- |
-| Resolve | Hold the front encoder while connecting USB, then release it. The screen stays blank. | `Chord-seq USB updater` |
-| DARP | Hold the rear **BOOT0** button while plugging USB-C into DARP. Keep holding for a few seconds, then release. The screen stays blank. | `STM32 BOOTLOADER` |
+| Resolve | Encoder button on the front | `Chord-seq USB updater` |
+| DARP | BOOT0 button on the back | `STM32 BOOTLOADER` |
 
 If several devices appear as `STM32 BOOTLOADER`, disconnect the others before continuing.
 
