@@ -1,49 +1,31 @@
 # Trilling Firmware Updater
 
-**[Open the firmware updater](https://dirkdebruin1.github.io/firmware-updater/)** in Google Chrome or Microsoft Edge on a computer.
+**[Open the updater](https://dirkdebruin1.github.io/firmware-updater/)** in Chrome or Edge on a computer to check or update the firmware on supported STM32-based Trilling modules. The browser loads the firmware for you.
 
-Check the firmware version on supported STM32-based Trilling modules and install updates over USB directly from your browser. The updater loads the selected firmware automatically. You don’t need to download this repository or install an app.
+## Connect your module
 
-Check the **Module** menu for the latest list of supported modules. If yours isn’t listed, don’t select a different model.
+**Switch off the rack and disconnect all cables from the module, including rack power.** Leave rack power disconnected throughout the update.
 
-## Before you connect
+Select your model in the **Module** menu. If it isn’t listed, stop here. Use a USB data cable and follow the instructions for your model.
 
-- Use a USB **data** cable. A charge-only cable can power the module without letting your computer detect it.
-- Close other apps and browser tabs that might be using the module.
-- **Switch off the rack and disconnect all cables from the module, including rack power.** Leave rack power disconnected throughout the update.
-
-## Enter update mode
-
-Select your module and follow the instructions shown in the updater. The button to hold and the USB device name vary by model.
-
-### Currently supported STM32 modules
-
-| Module | While connecting USB | Device to select |
+| Module | Enter update mode | Select after clicking **Connect** |
 | --- | --- | --- |
-| **Resolve** | Hold down the front encoder while connecting USB, then release it. The screen stays blank in update mode. | `Chord-seq USB updater` |
-| **DARP** | Hold **BOOT0** on the back while connecting USB-C. Release it once the computer detects the module. | `STM32 BOOTLOADER` |
+| Resolve | Hold the front encoder while connecting USB, then release it. The screen stays blank. | `Chord-seq USB updater` |
+| DARP | Hold the rear **BOOT0** button while connecting USB-C. Release it once the computer detects DARP. | `STM32 BOOTLOADER` |
 
-Other devices can also appear as `STM32 BOOTLOADER`. If you see several, disconnect the others before continuing.
+If several devices appear as `STM32 BOOTLOADER`, disconnect the others before continuing.
 
-## Check or install firmware
+## Check or update
 
-1. Click **Connect** and choose the USB device for your module. This reads the installed firmware without changing it. If you only want to check the version, click **Disconnect** when you’re done.
-2. Review **Installed firmware** and **Firmware to install**. If your module offers **Upload a different file (.hex)…**, you can also choose a trusted local update file. The file stays on your computer.
-3. Click **Install firmware**. **Keep USB connected until verification finishes.** The updater compares the selected firmware with the module and skips writing if they already match.
-4. After verification, the updater asks the module to restart in normal mode. If it doesn’t start, unplug USB and power it on normally.
+1. Click **Connect** and choose your device. This only reads the installed firmware. If you just wanted to check the version, click **Disconnect**.
+2. Review **Firmware to install**, then click **Install firmware**. Keep USB connected until verification finishes.
+
+The updater skips writing if the firmware already matches. After verification, it asks the module to restart. If it doesn’t start, unplug USB and power it on normally.
 
 ## Troubleshooting
 
-**The updater says USB is unavailable.** Use desktop Chrome or Edge. Safari, Firefox, iPhone and iPad are unsupported. If the embedded updater reports that USB access is blocked, [open the updater directly](https://dirkdebruin1.github.io/firmware-updater/).
+- **No device listed?** Close the picker and expand **USB connection help**. Try another data cable and close other apps using the module.
+- **Unknown version?** Older builds may still work even if the updater doesn’t recognize them.
+- **Update interrupted?** Reconnect in update mode and retry. For DARP, see **DARP manual update and recovery** in the updater.
 
-**The device list is empty.** Close the device picker and expand **USB connection help** for guidance specific to your computer. Try another data cable and repeat the update-mode steps. Resolve requires the Trilling USB bootloader to be installed.
-
-**The installed version is unknown.** The updater recognizes builds in its [firmware list](modules.mjs). An older or unlisted build can appear as unknown even when it works normally.
-
-**The update was interrupted.** Reconnect in update mode and retry. If the updater can’t identify DARP, select **DARP** and expand **DARP manual update and recovery** for the firmware download and STM32CubeProgrammer instructions.
-
-## Repository
-
-This repository contains the browser updater and [bundled firmware files](firmware/). See the [maintenance guide](MAINTENANCE.md) for local setup, tests, release packaging and Shopify embedding.
-
-Copyright © 2026 Trilling. All rights reserved. See the [copyright and usage notice](COPYRIGHT.md).
+[© 2026 Trilling](COPYRIGHT.md)
