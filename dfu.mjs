@@ -1,0 +1,295 @@
+import { crc32, versionName } from "./image.mjs";
+
+// Matches firmware/Targets/f103-usb-boot/Src/boot_dfu.c.
+export class UsbAccessError extends Error {}
+
+export async function connect(device, target) {
+  if (device.vendorId !== target.usb.vendorId || device.productId !== target.usb.productId ||
+      device.productName?.trim().replace(/\s+/g, " ") !== target.product) throw Error("Expected " + target.product + ".");
+  let iface;
+  try {
+    await device.open();
+    if (!device.configuration) await device.selectConfiguration(1);
+    iface = device.configuration.interfaces.find(({ alternate: a }) =>
+      a.interfaceClass === 0xfe && a.interfaceSubclass === 1 && a.interfaceProtocol === 2);
+    if (iface) {
+      await device.claimInterface(iface.interfaceNumber);
+      if (target.protocol === "stm32f411-rom" && iface.alternate.alternateSetting !== 0)
+        await device.selectAlternateInterface(iface.interfaceNumber, 0);
+    }
+  } catch (error) {
+    throw new UsbAccessError("Cannot access the USB device. " + error.message, { cause: error });
+  }
+  if (!iface) throw Error("No DFU interface.");
+
+  const setup = (request, value = 0) => ({
+    requestType: "class", recipient: "interface", index: iface.interfaceNumber, request, value
+  });
+  async function send(request, block = 0, data = new Uint8Array()) {
+    const result = await device.controlTransferOut(setup(request, block), data);
+    if (result.status !== "ok" || result.bytesWritten !== data.length)
+      throw Error("USB write failed.");
+  }
+  async function read(request, length, block = 0) {
+    const result = await device.controlTransferIn(setup(request, block), length);
+    if (result.status !== "ok" || result.data?.byteLength !== length)
+      throw Error("Incomplete USB response.");
+    return new Uint8Array(result.data.buffer, result.data.byteOffset, length);
+  }
+  async function download(block, data) {
+    await send(1, block, data);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const [error, lo, mid, hi, state] = await read(3, 6);
+      if (error) throw Error("DFU error " + error);
+      if (state === 5) return;
+      if (state !== 4 && state !== 3) throw Error("Unexpected DFU state " + state);
+      const delay = lo + mid * 256 + hi * 65536;
+      if (delay > 5000) break;
+      await new Promise(resolve => setTimeout(resolve, Math.max(1, delay)));
+    }
+    throw Error("DFU operation timed out.");
+  }
+  function command(code, address) {
+    const data = new Uint8Array(5);
+    data[0] = code;
+    new DataView(data.buffer).setUint32(1, address, true);
+    return download(0, data);
+  }
+
+  if (target.protocol === "stm32f411-rom") await checkDarpLayout(device, iface);
+  const [state] = await read(5, 1);
+  if (state === 10) await send(4); // Clear error
+  else if (state !== 2) await send(6); // Abort previous transfer
+
+  // Both bootloaders execute Leave DFU on GETSTATUS after an empty DNLOAD.
+  // A disconnect is expected at this point, even before the reply arrives.
+  function session(installed, verifyAndProgram) {
+    async function program(image, progress) {
+      const updated = await verifyAndProgram(image, progress);
+      progress("Starting normal mode", 100, 100);
+      let restartAccepted = false;
+      try {
+        if (target.protocol === "stm32f411-rom") await command(0x21, target.app);
+        await send(1);
+        const [error, , , , state] = await read(3, 6);
+        restartAccepted = error === 0 && (state === 7 || state === 8);
+      } catch {
+        // Verification already succeeded. Offer a manual restart if unconfirmed.
+      }
+      return { updated, restartAccepted };
+    }
+    return { installed, program };
+  }
+
+  if (target.protocol === "stm32f411-rom") {
+    const darp = await connectDarp(target, { command, send, read, download });
+    return session(darp.installed, darp.program);
+  }
+
+  // ABORT switches transfer direction while preserving the address pointer.
+  async function inspect() {
+    await command(0x21, target.app);
+    await send(6);
+    const capacity = target.manifest - target.app;
+    const bytes = await read(2, 16, 2 + capacity / target.pageSize);
+    const manifest = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const length = manifest.getUint32(8, true);
+    let label = "Invalid firmware record";
+    if (bytes.every(b => b === 255)) {
+      label = "No firmware record";
+    } else if (manifest.getUint32(0, true) === target.magic &&
+               manifest.getUint32(4, true) === target.board && length >= 8 && length <= capacity) {
+      const app = new Uint8Array(length);
+      for (let offset = 0; offset < length; offset += target.pageSize) {
+        const count = Math.min(target.pageSize, length - offset);
+        app.set(await read(2, count, 2 + offset / target.pageSize), offset);
+      }
+      const checksum = crc32(app);
+      label = checksum === manifest.getUint32(12, true)
+        ? versionName(target, app, checksum) : "Firmware checksum failed";
+    }
+    await send(6);
+    return label;
+  }
+
+  async function program(image, progress) {
+    const size = target.pageSize;
+    const pages = [];
+    for (let offset = 0; offset < image.app.length; offset += size) {
+      pages.push({ address: target.app + offset, data: image.app.subarray(offset, offset + size) });
+    }
+    const manifest = { address: target.manifest, data: image.manifest };
+    const block = page => 2 + (page.address - target.app) / size;
+    const upload = page => read(2, page.data.length, block(page));
+    const matches = (page, bytes) => page.data.every((value, i) => value === bytes[i]);
+
+    progress("Checking installed firmware", 0, 100);
+    await command(0x21, target.app);
+    await send(6);
+    const changed = [], erase = [];
+    for (const [index, page] of pages.entries()) {
+      const current = await read(2, size, block(page));
+      if (!matches(page, current)) {
+        changed.push(page);
+        if (!current.every(byte => byte === 0xff)) erase.push(page);
+      }
+      progress("Checking installed firmware", 10 * (index + 1) / pages.length, 100);
+    }
+    const installed = !changed.length && matches(manifest, await upload(manifest));
+    await send(6);
+    if (installed) {
+      progress("Verified", 100, 100);
+      return false;
+    }
+
+    // Invalidate first, including on retries in the same bootloader session.
+    const steps = 3 + erase.length + changed.length + pages.length;
+    let done = 0;
+    const step = phase => progress(phase, 10 + 90 * done++ / steps, 100);
+    for (const page of [manifest, ...erase]) {
+      step("Preparing the module");
+      await command(0x41, page.address);
+    }
+    for (const page of changed) {
+      step("Installing firmware");
+      await download(block(page), page.data);
+    }
+    await send(6);
+
+    async function verify(page) {
+      step("Checking the installation");
+      if (!matches(page, await upload(page)))
+        throw Error("Verification failed at 0x" + page.address.toString(16));
+    }
+    for (const page of pages) await verify(page);
+    await send(6);
+    step("Installing firmware");
+    await download(block(manifest), manifest.data);
+    await send(6);
+    await verify(manifest);
+    await send(6);
+    progress("Verified", 100, 100);
+    return true;
+  }
+
+  return session(await inspect(), program);
+}
+
+// DARP uses the factory DfuSe bootloader. Its USB IDs are generic, so
+// require both the F411 flash layout and evidence of an existing DARP app.
+async function checkDarpLayout(device, iface) {
+  if (iface.alternate.alternateSetting !== 0)
+    throw Error("Could not select DARP internal flash.");
+  let name = iface.alternate.interfaceName;
+  if (!name?.trim()) {
+    // WebUSB can omit interface names. Read iInterface from the active
+    // configuration, then request the corresponding USB string directly.
+    try {
+      name = await readFlashName(device, iface.interfaceNumber);
+    } catch (error) {
+      throw new UsbAccessError("Could not read the DARP flash layout. " + error.message);
+    }
+  }
+  const layout = name.replace(/[\s\0]/g, "");
+  if (!/^@InternalFlash\/0x08000000\/04\*016Kg,01\*064Kg,03\*128Kg$/i.test(layout))
+    throw Error("Unexpected memory layout (" + name + "). Select the DARP bootloader.");
+}
+
+async function readFlashName(device, interfaceNumber) {
+  async function descriptor(value, length, index = 0) {
+    const { status, data } = await device.controlTransferIn({
+      requestType: "standard", recipient: "device", request: 6, value, index
+    }, length);
+    if (status !== "ok" || !data || data.byteLength < 2 || data.getUint8(1) !== value >> 8)
+      throw Error("Invalid USB descriptor.");
+    return data;
+  }
+
+  // The STM32 ROM bootloader has a single configuration.
+  const header = await descriptor(0x0200, 9);
+  const length = header.getUint16(2, true);
+  if (length < 9 || length > 4096 || header.getUint8(5) !== device.configuration.configurationValue)
+    throw Error("Unexpected USB configuration.");
+  const config = await descriptor(0x0200, length);
+  for (let offset = 0; offset + 2 <= config.byteLength;) {
+    const size = config.getUint8(offset);
+    if (size < 2 || offset + size > config.byteLength) break;
+    if (config.getUint8(offset + 1) === 4 && size >= 9 &&
+        config.getUint8(offset + 2) === interfaceNumber && config.getUint8(offset + 3) === 0) {
+      const id = config.getUint8(offset + 8);
+      if (!id) break;
+      const languages = await descriptor(0x0300, 255);
+      const text = await descriptor(0x0300 | id, 255, languages.getUint16(2, true));
+      const end = text.getUint8(0);
+      if (end < 4 || end % 2 || end > text.byteLength) break;
+      return new TextDecoder("utf-16le").decode(new DataView(text.buffer, text.byteOffset + 2, end - 2));
+    }
+    offset += size;
+  }
+  throw Error("Missing internal flash descriptor.");
+}
+
+async function connectDarp(target, { command, send, read, download }) {
+  const blockSize = 2048;
+  const capacity = target.appLimit - target.app;
+  const sectors = [0, 16384, 32768, 49152, 65536];
+  async function inspect(report) {
+    await command(0x21, target.app);
+    await send(6);
+    const flash = new Uint8Array(capacity);
+    for (let offset = 0; offset < capacity; offset += blockSize) {
+      flash.set(await read(2, blockSize, 2 + offset / blockSize), offset);
+      report?.((offset + blockSize) / capacity);
+    }
+    await send(6);
+    return flash;
+  }
+
+  function identify(flash) {
+    const words = new DataView(flash.buffer);
+    const reset = words.getUint32(4, true);
+    const text = new TextDecoder().decode(flash);
+    if (words.getUint32(0, true) !== target.ramEnd || !(reset & 1) ||
+        reset < target.app || reset >= target.appLimit ||
+        !["ARP1 Step Wrap", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="]
+          .every(marker => text.includes(marker)))
+      throw Error("Could not identify DARP firmware. No changes made. For recovery, use STM32CubeProgrammer.");
+    return target.releases.find(r => crc32(flash.subarray(0, r.bytes)) === r.crc32)?.version
+      ?? "DARP (unknown version)";
+  }
+
+  async function program({ app }, progress) {
+    if (app.length > capacity || !target.releases.some(r => r.bytes === app.length && r.crc32 === crc32(app)))
+      throw Error("Unrecognized DARP firmware.");
+    const flash = await inspect(f => progress("Checking installed firmware", f * 20, 100));
+    identify(flash);
+    const matches = data => app.every((byte, i) => byte === data[i]);
+    if (matches(flash)) {
+      progress("Verified", 100, 100);
+      return false;
+    }
+
+    // Erase only changed sectors. If the vector table changes, restore it last.
+    const changed = sectors.filter((start, i) =>
+      app.subarray(start, sectors[i + 1]).some((byte, j) => byte !== flash[start + j]));
+    const blocks = [];
+    for (const start of changed) {
+      progress("Preparing DARP", 20, 100);
+      await command(0x41, target.app + start);
+      const end = Math.min(app.length, sectors[sectors.indexOf(start) + 1] ?? capacity);
+      for (let offset = start; offset < end; offset += blockSize) blocks.push(offset);
+    }
+    for (const [i, offset] of blocks.reverse().entries()) {
+      progress("Installing firmware", 20 + 60 * i / blocks.length, 100);
+      // Explicit addressing also covers a short final transfer.
+      await command(0x21, target.app + offset);
+      await download(2, app.subarray(offset, offset + blockSize));
+    }
+    await send(6);
+    const result = await inspect(f => progress("Checking the installation", 80 + f * 19, 100));
+    if (!matches(result)) throw Error("DARP verification failed.");
+    progress("Verified", 100, 100);
+    return true;
+  }
+  return { installed: identify(await inspect()), program };
+}

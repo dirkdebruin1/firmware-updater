@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firmware Updater</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: transparent; color: #202524; font: 16px/1.5 system-ui, sans-serif }
+  main { width: min(94%, 520px); margin: 8vh auto; padding: clamp(20px,5vw,36px);
+    background: white; border: 1px solid #d5dad6; border-radius: 14px }
+  h1 { margin: 0 0 24px; display: flex; align-items: center; gap: 10px; font: bold 13px monospace; letter-spacing: .1em }
+  p { margin: 0 0 8px; font-size: 15px; color: #4a544f }
+  label { font-size: 14px; font-weight: 600 }
+  select { background: white; color: inherit; cursor: pointer }
+  input[type=file], button, select { font: inherit; width: 100%; padding: 12px; border: 1px solid #c8ceca; border-radius: 7px; margin: 8px 0 16px }
+  input::file-selector-button { cursor: pointer; margin-right: 12px }
+  button { background: #08695b; color: white; font-weight: 600; cursor: pointer; border: none }
+  button:disabled { background: #e2e7e4; color: #59645f; cursor: default }
+  #connect { background: white; color: #08695b; border: 1px solid currentColor }
+  #installed { display: block; margin-bottom: 22px; font-size: 15px }
+  progress { width: 100%; accent-color: #08695b }
+  output { display: block; color: #08695b; font-size: 15px }
+  details { margin-top: 16px; font-size: 14px }
+  summary { cursor: pointer; font-weight: 600 }
+  #help { white-space: pre-line; overflow-wrap: anywhere; margin-top: 10px }
+  .error { color: #aa3223 }
+</style>
+<main>
+  <h1>
+    <!-- Frame the artwork within the original A4 SVG. -->
+    <img src="images/trilling%20small.svg#svgView(viewBox(96.32,89,17.36,10.07))" width="48" height="28" alt="Trilling">
+    FIRMWARE UPDATER
+  </h1>
+  <div id="controls" hidden>
+    <label for="module">Module</label>
+    <select id="module"></select>
+    <p id="instructions"></p>
+    <button id="connect" disabled>Connect</button>
+    <div id="installed" aria-live="polite">Installed firmware · <strong>Not connected</strong></div>
+    <label for="firmware">Firmware to install</label>
+    <select id="firmware"></select>
+    <input type="file" aria-label="Firmware update" accept=".hex" hidden disabled>
+    <button id="program" disabled>Install firmware</button>
+    <progress hidden aria-label="Update progress"></progress>
+  </div>
+  <output>Loading…</output>
+  <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
+  <details hidden>
+    <summary>USB connection help</summary>
+    <div id="help"></div>
+  </details>
+  <details id="recovery" hidden>
+    <summary>DARP manual update and recovery</summary>
+    <p>Use this option if the updater cannot recognize DARP or an update was interrupted.</p>
+    <a id="download" download>Download the selected DARP firmware (.hex)</a>
+    <p>Disconnect from the updater. Reconnect DARP while holding BOOT0, then release it once detected.
+      In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
+      select USB and connect. Under Erasing &amp; Programming, open the HEX file, enable Verify programming
+      and select Start Programming. Avoid full chip erase and leave Option Bytes unchanged.
+      After verification, unplug USB and power on normally.</p>
+  </details>
+</main>
+<script type="module">
+  import { modules } from "./modules.mjs";
+  import { imageCapacity, parseUpdate, versionName } from "./image.mjs";
+  import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./help.mjs";
+  import { connect, UsbAccessError } from "./dfu.mjs";
+
+  const get = selector => document.querySelector(selector);
+  const menu = get("#module"), firmware = get("#firmware");
+  const file = get("input[type=file]"), button = get("#program");
+  const link = get("#connect"), installed = get("#installed strong");
+  const bar = get("progress"), status = get("output");
+  const help = get("details");
+  let target, image, device, session;
+  function busy(value) {
+    file.disabled = firmware.disabled = link.disabled = value;
+    menu.disabled = value || Boolean(session);
+    button.disabled = value || !image || !session;
+    link.textContent = session ? "Disconnect" : "Connect";
+    get("#instructions").hidden = Boolean(session);
+  }
+  function show(message, error = false) {
+    status.classList.toggle("error", error);
+    status.textContent = message;
+  }
+  for (const module of modules) menu.add(new Option(module.name));
+  function reset() {
+    target = modules[menu.selectedIndex];
+    get("#instructions").textContent = target.instructions;
+    firmware.replaceChildren();
+    for (const release of target.releases ?? []) {
+      firmware.add(new Option(release.version, release.file));
+    }
+    if (target.protocol !== "stm32f411-rom") firmware.add(new Option("Upload a different file (.hex)…", ""));
+    firmware.selectedIndex = 0;
+    return changeSource();
+  }
+  function changeSource() {
+    get("#recovery").hidden = true;
+    get("#recovery").open = false;
+    file.value = "";
+    file.hidden = Boolean(firmware.value);
+    return loadImage();
+  }
+  async function loadImage() {
+    help.hidden = true;
+    image = null;
+    bar.hidden = true;
+    busy(true);
+    try {
+      let source = file.files[0];
+      if (firmware.value) {
+        show("Loading firmware…");
+        const response = await fetch(firmware.value);
+        if (!response.ok) throw Error("Could not load the bundled firmware. Reload or choose a file.");
+        source = await response.blob();
+      }
+      if (!source) return show("Choose a trusted update file to begin.");
+      if (source.size > 16 * imageCapacity(target)) throw Error("File too large.");
+      image = parseUpdate(await source.text(), target);
+      if (firmware.value && versionName(target, image.app) !== target.releases[firmware.selectedIndex].version)
+        throw Error("The firmware file does not match the selected release.");
+      if (target.protocol === "stm32f411-rom") {
+        get("#download").href = firmware.value;
+        get("#recovery").hidden = false;
+      }
+      show(session ? "Ready to install." : "Connect to check the installed version.");
+    } catch (error) {
+      show(error.message, true);
+    } finally {
+      busy(false);
+    }
+  }
+  menu.onchange = reset;
+  firmware.onchange = changeSource;
+  file.onchange = loadImage;
+  const embedded = window.self !== window.top;
+  const policy = document.permissionsPolicy ?? document.featurePolicy;
+  const warning = compatibilityMessage(navigator, window.isSecureContext, embedded, policy);
+  if (warning) {
+    show(warning, true);
+    if (embedded && window.isSecureContext && usbBlockedByPolicy(navigator, policy)) {
+      const standalone = get("#standalone");
+      standalone.href = location.href;
+      standalone.hidden = false;
+    }
+  } else {
+    get("#controls").hidden = false;
+    reset();
+  }
+  async function disconnect() {
+    const current = device;
+    device = session = null;
+    installed.textContent = "Not connected";
+    if (current?.opened) await current.close().catch(() => {});
+  }
+
+  navigator.usb?.addEventListener("disconnect", event => {
+    if (event.device !== device || !session) return;
+    disconnect();
+    if (!link.disabled) {
+      busy(false);
+      bar.hidden = true;
+      show("USB disconnected.");
+    }
+  });
+
+  link.onclick = async () => {
+    busy(true);
+    bar.hidden = help.hidden = true;
+    try {
+      if (session) {
+        await disconnect();
+        return show("Disconnected.");
+      }
+      device = await navigator.usb.requestDevice({ filters: [target.usb] });
+      show("Reading installed firmware…");
+      session = await connect(device, target);
+      installed.textContent = session.installed;
+      show(image ? "Connected. Check the selected version before installing." :
+        "Connected. Select a firmware file.");
+    } catch (error) {
+      if (!device || error instanceof UsbAccessError) {
+        const cancelled = !device && error.name === "NotFoundError";
+        const blocked = !device && ["SecurityError", "NotAllowedError"].includes(error.name);
+        show(cancelled ? "No device selected." : blocked ?
+          "Check USB permissions in your browser’s site settings and try again." : error.message, !cancelled);
+        get("#help").textContent = usbHelp(target);
+        help.hidden = false;
+        help.open = !cancelled;
+      } else {
+        show(error.message + " Reconnect in update mode and try again.", true);
+      }
+      await disconnect();
+    } finally {
+      busy(false);
+    }
+  };
+
+  button.onclick = async () => {
+    if (!session || !image) return;
+    busy(true);
+    try {
+      const { updated, restartAccepted } = await session.program(image, (phase, done, total) => {
+        bar.hidden = false;
+        bar.max = total;
+        bar.value = done;
+        show(phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
+      });
+      await disconnect();
+      const result = updated ? "Firmware installed and verified." : "This version is already installed.";
+      show(result + (restartAccepted
+        ? " " + target.name + " is starting in normal mode."
+        : " Automatic restart was not confirmed. If needed, unplug USB and power on normally."));
+    } catch (error) {
+      bar.hidden = true;
+      show(error.message + " Reconnect in update mode and try again.", true);
+      await disconnect();
+    } finally {
+      busy(false);
+    }
+  };
+</script>
+</html>

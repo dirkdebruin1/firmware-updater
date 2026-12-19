@@ -1,0 +1,244 @@
+// Run with node --test tests/webusb.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { modules } from "../modules.mjs";
+import { parseUpdate, versionName } from "../image.mjs";
+import { connect } from "../dfu.mjs";
+
+const target = modules.find(m => m.name === "Resolve");
+const hex = new URL("../" + target.releases[0].file, import.meta.url);
+const image = parseUpdate(readFileSync(hex, "utf8"), target);
+const meta = target.manifest - target.app;
+const size = target.pageSize;
+
+async function simulate(fill, damage = [], corruptReadback = false) {
+  const flash = Buffer.alloc(meta + size, fill);
+  if (fill === undefined) {
+    flash.set(image.app);
+    flash.set(image.manifest, meta);
+  }
+  for (const offset of damage) flash[offset] ^= 1;
+  const { device, erased, written, restarts } = mockDevice(target, flash, size, corruptReadback);
+  const { installed, program } = await connect(device, target);
+  assert.deepEqual(erased, []);
+  assert.deepEqual(written, []);
+  if (fill === 255) assert.equal(installed, "No firmware record");
+  else if (damage.includes(meta)) assert.equal(installed, "Invalid firmware record");
+  else if (damage.length) assert.equal(installed, "Firmware checksum failed");
+  else if (fill === undefined) assert.equal(installed, target.releases[0].version);
+  assert.deepEqual(restarts, []);
+  const result = program(image, () => {});
+  if (corruptReadback) {
+    await assert.rejects(result, /Verification failed/);
+    assert.ok(flash.subarray(meta).every(b => b === 255));
+  } else {
+    assert.deepEqual(await result, { updated: written.length > 0, restartAccepted: true });
+    assert.deepEqual(flash.subarray(0, image.app.length), Buffer.from(image.app));
+    assert.deepEqual(flash.subarray(meta, meta + 16), Buffer.from(image.manifest));
+  }
+  assert.deepEqual(restarts, corruptReadback ? [] : [0]);
+  return { erased, written };
+}
+
+test("identical firmware leaves flash untouched", async () => {
+  assert.deepEqual(await simulate(), { erased: [], written: [] });
+});
+test("only changed pages and manifest are rewritten", async () => {
+  const offsets = [size, Math.floor((image.app.length - 1) / size) * size];
+  assert.deepEqual(await simulate(undefined, offsets), {
+    erased: [meta, ...offsets], written: [...offsets, meta]
+  });
+});
+test("blank application pages need no erase", async () => {
+  assert.deepEqual((await simulate(255)).erased, [meta]);
+});
+test("invalid manifest alone can be repaired", async () => {
+  assert.deepEqual(await simulate(undefined, [meta]), { erased: [meta], written: [meta] });
+});
+test("failed readback leaves the manifest erased", async () => {
+  await simulate(undefined, [size], true);
+});
+test("full replacement erases nonblank pages and commits last", async () => {
+  const { erased, written } = await simulate(0x55);
+  assert.equal(erased[0], meta);
+  assert.equal(written.at(-1), meta);
+  assert.deepEqual(erased.slice(1), written.slice(0, -1));
+});
+
+test("unlisted firmware is not labelled as the selected release", () => {
+  assert.match(versionName({ ...target, releases: [] }, image.app), /Unknown version/);
+});
+
+function mockDevice(target, flash, size, corruptReadback) {
+  const erased = [], written = [];
+  let base, state = 2;
+  const restarts = [];
+  const device = {
+    ...target.usb, productName: target.product, open() {}, claimInterface() {},
+    configuration: { interfaces: [{ interfaceNumber: 0, alternate: {
+      alternateSetting: 0, interfaceName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,03*128Kg",
+      interfaceClass: 254, interfaceSubclass: 1, interfaceProtocol: 2
+    } }] },
+    controlTransferOut({ request, value }, data) {
+      if (request === 6) {
+        assert.ok([5, 9].includes(state));
+        state = 2;
+      } else {
+        assert.equal(request, 1);
+        assert.ok([2, 5].includes(state));
+        if (data.length === 0) {
+          assert.equal(value, 0);
+          assert.equal(base, 0);
+          if (target.protocol === "stm32f411-rom") assert.equal(state, 5);
+          state = 6;
+          return { status: "ok", bytesWritten: 0 };
+        }
+        state = 3;
+        if (value === 0) {
+          const offset = Buffer.from(data).readUInt32LE(1) - target.app;
+          if (data[0] === 0x21) base = offset;
+          else {
+            assert.equal(data[0], 0x41);
+            erased.push(offset);
+            const eraseSize = target.appLimit ? (offset < 65536 ? 16384 : 65536) : size;
+            assert.equal(offset % eraseSize, 0);
+            flash.fill(255, offset, offset + eraseSize);
+          }
+        } else {
+          const offset = base + (value - 2) * size;
+          assert.ok(flash.subarray(offset, offset + data.length).every(b => b === 255));
+          written.push(offset);
+          flash.set(data, offset);
+        }
+      }
+      return { status: "ok", bytesWritten: data.length };
+    },
+    controlTransferIn({ request, value }, length) {
+      const data = new Uint8Array(length);
+      if (request === 5) data[0] = state;
+      else if (request === 3) {
+        if (state === 6) restarts.push(base);
+        data[4] = ++state;
+      }
+      else {
+        assert.equal(request, 2);
+        assert.ok([2, 9].includes(state));
+        state = 9;
+        const offset = base + (value - 2) * size;
+        data.set(flash.subarray(offset, offset + length));
+        if (corruptReadback && written.length) data[0] ^= 1;
+      }
+      return { status: "ok", data: new DataView(data.buffer) };
+    }
+  };
+  return { device, erased, written, restarts };
+}
+
+const darp = modules.find(m => m.name === "DARP");
+const darpHex = readFileSync(new URL("../" + darp.releases[0].file, import.meta.url), "utf8");
+const update = parseUpdate(darpHex, darp);
+function darpDevice(corrupt = false) {
+  const flash = Buffer.alloc(512 * 1024, 255);
+  flash.set(update.app);
+  flash.fill(42, 128 * 1024);
+  return { flash, ...mockDevice(darp, flash, 2048, corrupt) };
+}
+
+test("DARP verifies the listed build and skips identical firmware", async () => {
+  const { device, erased, written } = darpDevice();
+  const session = await connect(device, darp);
+  assert.equal(session.installed, darp.releases[0].version);
+  assert.deepEqual(await session.program(update, () => {}), { updated: false, restartAccepted: true });
+  assert.deepEqual([erased, written], [[], []]);
+});
+
+test("DARP replaces changed sectors, writes vectors last and preserves higher flash", async () => {
+  const { device, flash, erased, written } = darpDevice();
+  for (const i of [500, 22000, 38000, 51000, 98000]) flash[i] ^= 1;
+  const session = await connect(device, darp);
+  assert.match(session.installed, /unknown version/);
+  assert.deepEqual(await session.program(update, () => {}), { updated: true, restartAccepted: true });
+  assert.deepEqual(erased, [0, 16384, 32768, 49152, 65536]);
+  assert.equal(written.at(-1), 0);
+  assert.ok(flash.subarray(0, update.app.length).equals(update.app));
+  assert.ok(flash.subarray(131072).every(b => b === 42));
+});
+
+test("DARP rejects unrelated hardware and checks identity again before erase", async () => {
+  const { device, flash, erased } = darpDevice();
+  const session = await connect(device, darp);
+  flash.fill(0, 8);
+  await assert.rejects(session.program(update, () => {}), /identify DARP/);
+  await assert.rejects(connect(device, darp), /identify DARP/);
+  device.configuration.interfaces[0].alternate.interfaceName = "@Internal Flash /0x08000000/128*001Kg";
+  await assert.rejects(connect(device, darp), /memory layout/);
+  assert.deepEqual(erased, []);
+});
+
+test("DARP detects failed verification and only erases the changed sector", async () => {
+  const { device, flash, erased, restarts } = darpDevice(true);
+  flash[17000] ^= 1;
+  const session = await connect(device, darp);
+  await assert.rejects(session.program(update, () => {}), /verification failed/);
+  assert.deepEqual(erased, [16384]);
+  assert.deepEqual(restarts, []);
+});
+
+test("DARP and Resolve files cannot be interchanged and DARP requires a listed checksum", () => {
+  assert.throws(() => parseUpdate(darpHex, target));
+  assert.throws(() => parseUpdate(readFileSync(hex, "utf8"), darp));
+  assert.throws(() => parseUpdate(darpHex, { ...darp, releases: [] }), /bundled DARP/);
+});
+
+test("DARP reads the internal flash descriptor when WebUSB omits interface names", async () => {
+  const { device, erased, written } = darpDevice();
+  const iface = device.configuration.interfaces[0];
+  device.configuration.configurationValue = 1;
+  const name = iface.alternate.interfaceName;
+  iface.alternate.interfaceName = null;
+  iface.alternate.alternateSetting = 1;
+  device.selectAlternateInterface = (number, alt) => {
+    assert.equal(number, 0);
+    assert.equal(alt, 0);
+    iface.alternate.alternateSetting = alt;
+  };
+  const config = [9, 2, 27, 0, 1, 1, 0, 128, 50,
+    9, 4, 0, 1, 0, 254, 1, 2, 7,
+    9, 4, 0, 0, 0, 254, 1, 2, 6];
+  const descriptors = new Map([
+    [0x0200, config], [0x0300, [4, 3, 9, 4]],
+    [0x0306, [2 + name.length * 2, 3, ...Buffer.from(name, "utf16le")]]
+  ]);
+  const read = device.controlTransferIn;
+  device.controlTransferIn = (setup, length) => {
+    if (setup.requestType !== "standard") return read(setup, length);
+    assert.equal(setup.request, 6);
+    assert.equal(setup.recipient, "device");
+    assert.equal(setup.index, setup.value === 0x0306 ? 0x0409 : 0);
+    const bytes = Uint8Array.from(descriptors.get(setup.value).slice(0, length));
+    return { status: "ok", data: new DataView(bytes.buffer) };
+  };
+  assert.equal((await connect(device, darp)).installed, darp.releases[0].version);
+  descriptors.set(0x0306, [6, 3, 65, 0, 66, 0]);
+  await assert.rejects(connect(device, darp), /Unexpected memory layout/);
+  descriptors.set(0x0306, [6, 3]);
+  await assert.rejects(connect(device, darp), /Could not read/);
+  assert.deepEqual([erased, written], [[], []]);
+});
+
+test("disconnect during Leave DFU preserves successful verification", async () => {
+  const { device, flash, restarts } = darpDevice();
+  flash[17000] ^= 1;
+  const read = device.controlTransferIn;
+  device.controlTransferIn = (setup, length) => {
+    const response = read(setup, length);
+    if (restarts.length) throw Error("USB disconnected.");
+    return response;
+  };
+  const session = await connect(device, darp);
+  assert.deepEqual(restarts, []);
+  assert.deepEqual(await session.program(update, () => {}), { updated: true, restartAccepted: false });
+  assert.deepEqual(restarts, [0]);
+  assert.ok(flash.subarray(0, update.app.length).equals(update.app));
+});
