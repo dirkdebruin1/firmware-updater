@@ -68,7 +68,7 @@
           <h3 id="setup-title">Put <span id="model"></span> in update mode</h3>
           <ol>
             <li><strong>Switch off the rack.</strong> Unplug the patch cables and remove the module to reach the rear USB port. <strong>Disconnect the rack power cable</strong> before plugging in USB.</li>
-            <li>Press and hold <strong id="hold"></strong> while plugging in a <strong id="cable"></strong>. <span id="release"></span></li>
+            <li>Plug a <strong id="cable"></strong> into your computer. Hold down <strong id="hold"></strong> while plugging the other end into the module. <span id="release"></span></li>
             <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
           </ol>
         </section>
@@ -92,7 +92,7 @@
         <summary>DARP manual update and recovery</summary>
         <p>Use this option if the updater cannot recognize DARP or an update was interrupted.</p>
         <a id="download" download>Download the selected DARP firmware (.hex)</a>
-        <p>Disconnect from the updater. Reconnect DARP while holding BOOT0, then release it once detected.
+        <p>Disconnect from the updater. Hold BOOT0 while reconnecting USB-C to DARP. Keep holding for a few seconds, then release.
           In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
           select USB and connect. Under Erasing &amp; Programming, open the HEX file, enable Verify programming
           and select Start Programming. Avoid full chip erase and leave Option Bytes unchanged.

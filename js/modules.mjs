@@ -25,7 +25,7 @@ export const modules = [{
   instructions: {
     hold: "the BOOT0 button on the back",
     cable: "USB-C data cable",
-    release: "Release BOOT0 when your computer detects DARP.",
+    release: "Keep holding for a few seconds, then release BOOT0.",
   },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
   product: "STM32 BOOTLOADER",
