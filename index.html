@@ -61,8 +61,10 @@
       </div>
       <div id="setup">
         <label for="module">Module</label>
-        <select id="module"></select>
-        <section id="instructions" aria-labelledby="setup-title">
+        <select id="module" autocomplete="off">
+          <option value="" selected disabled>Select a module…</option>
+        </select>
+        <section id="instructions" hidden aria-labelledby="setup-title">
           <h3 id="setup-title">Put <span id="model"></span> in update mode</h3>
           <ol>
             <li><strong>Switch off the rack.</strong> Unplug the patch cables and remove the module to reach the rear USB port. <strong>Disconnect the rack power cable</strong> before plugging in USB.</li>
@@ -79,7 +81,7 @@
         <div id="help"></div>
       </details>
     </section>
-    <section class="step pending" id="install-step" aria-labelledby="install-title">
+    <section class="step pending" id="install-step" hidden aria-labelledby="install-title">
       <h2 id="install-title"><span class="badge">2</span>Install firmware</h2>
       <label for="firmware">Firmware version</label>
       <select id="firmware"></select>
@@ -124,7 +126,7 @@
   const connectionStatus = get("#connect-status"), installStatus = get("#install-status");
   let target, image, device, session;
   function busy(value) {
-    file.disabled = firmware.disabled = link.disabled = value;
+    file.disabled = firmware.disabled = link.disabled = value || !target;
     const connected = Boolean(session);
     menu.disabled = value || connected;
     button.disabled = value || !image || !connected;
@@ -140,17 +142,26 @@
     output.classList.toggle("error", error);
     output.textContent = message;
   }
-  for (const module of modules) menu.add(new Option(module.name));
+  for (const module of modules) menu.add(new Option(module.name, module.name));
   function reset() {
-    target = modules[menu.selectedIndex];
-    get("#model").textContent = target.name;
+    target = modules.find(module => module.name === menu.value);
+    get("#instructions").hidden = get("#install-step").hidden = !target;
     show(connectionStatus, "");
     help.hidden = true;
+    firmware.replaceChildren();
+    if (!target) {
+      image = null;
+      file.value = "";
+      bar.hidden = true;
+      show(installStatus, "");
+      busy(false);
+      return;
+    }
+    get("#model").textContent = target.name;
     get("#hold").textContent = target.instructions.hold;
     get("#cable").textContent = target.instructions.cable;
     get("#release").textContent = target.instructions.release;
     get("#usb-name").textContent = target.product;
-    firmware.replaceChildren();
     for (const release of target.releases ?? []) {
       firmware.add(new Option(release.version, release.file));
     }
@@ -219,6 +230,7 @@
   } else {
     get("#compatibility").hidden = true;
     get("#controls").hidden = false;
+    menu.value = "";
     reset();
   }
   async function disconnect() {
@@ -270,10 +282,11 @@
     }
   };
 
-  get("#again").onclick = async () => {
+  get("#again").onclick = () => {
     get("#finished").hidden = true;
     get("#controls").hidden = false;
-    await reset();
+    menu.value = "";
+    reset();
     menu.focus();
   };
 
