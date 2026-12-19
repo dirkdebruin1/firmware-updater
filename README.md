@@ -1,49 +1,45 @@
-# WebUSB Firmware Updater
+# Trilling Firmware Updater
 
-From the updater folder run
+**[Open the firmware updater](https://dirkdebruin1.github.io/firmware-updater/)** in Google Chrome or Microsoft Edge on a computer.
 
-```sh
-python3 -m http.server 8792 --bind 127.0.0.1
-```
+Check the installed firmware and update **Resolve** or **DARP** over USB. The updater runs in your browser and loads the selected firmware automatically. You don’t need to download this repository or install an app.
 
-Open http://127.0.0.1:8792 in desktop Chrome or Edge. For hosting, serve this folder over HTTPS with JavaScript MIME types for .mjs files. No build or backend is needed. The browser downloads the bundled update automatically. Local files are never uploaded.
+## Before you connect
 
-Choose a module, then pick a version under **Firmware to install**. For Resolve, to use a local file, select **Upload a different file (.hex)…** and choose a trusted release HEX or the generated `chord-seq-usb-update.hex`. Close other apps that use the module. Click **Connect** and choose the device to read the installed firmware without changing anything. Review the installed version and selected update, then click **Install firmware**. Disconnect before switching modules. Keep USB connected until verification finishes. After Install verifies the firmware, even for an exact match, the updater asks the module to start in normal mode. Release BOOT0 or the encoder before installation. If the module does not start, unplug USB and power it on normally. If interrupted, reconnect in update mode and retry. Resolve requires its bootloader to be installed via SWD. DARP uses the built-in STM32 bootloader.
+- Use a USB **data** cable. A charge-only cable can power the module without letting your computer detect it.
+- Close other apps and browser tabs that might be using the module.
+- **Switch off the rack and disconnect all cables from the module, including rack power.** Leave rack power disconnected throughout the update.
 
-## DARP
+## Enter update mode
 
-Disconnect rack power and all other cables. Hold the rear BOOT0 button while plugging in a USB-C data cable. Release BOOT0 once detected and select STM32 BOOTLOADER.
+Select your module in the updater, then follow the matching instructions.
 
-The generic STM32 bootloader does not identify the board. The updater checks the internal flash descriptor, application vectors and three strings found in existing DARP builds before erasing. This is a heuristic. Blank, damaged or incompatible builds may require the manual STM32CubeProgrammer recovery instructions available under DARP. Test on hardware before publishing.
+| Module | While connecting USB | Device to select |
+| --- | --- | --- |
+| **Resolve** | Hold down the front encoder while connecting USB, then release it. The screen stays blank in update mode. | `Chord-seq USB updater` |
+| **DARP** | Hold **BOOT0** on the back while connecting USB-C. Release it once the computer detects the module. | `STM32 BOOTLOADER` |
 
-The bundled build uses the last firmware source change 69fefc7 in DARP/firmware/display-test (checkout bfd6039). Build with `make DEBUG=0 USB_DEBUG=0 BUILD_DIR=build/release all`. Export a contiguous HEX with `arm-none-eabi-objcopy -O ihex --gap-fill 0 build/release/display-test.elf darp-69fefc7.hex`. Use a new filename and build label for each update. Register the binary length and CRC32 in modules.mjs. Only listed DARP images are accepted. The updater compares the application, rewrites changed sectors within the first 128 KiB and reads back the application to verify it.
+Other devices can also appear as `STM32 BOOTLOADER`. If you see several, disconnect the others before continuing.
 
-## Bundling a Resolve release
+## Check or install firmware
 
-Copy the published update HEX into `firmware/` alongside this README using a new versioned filename. Add a `{ version, file, bytes, crc32 }` entry to the module’s `releases` array in `modules.mjs`. Use the application byte count and numeric CRC32 from the release manifest (for example `bytes: 114648, crc32: 0xc3f3568b`). The bootloader stores no version string. Connect reads the application, checks its CRC and matches its length and CRC against these entries. Unlisted builds display an unknown version. Put the default version first. Use `releases: []` for local files only.
+1. Click **Connect** and choose the device listed above. This reads the installed firmware without changing it. If you only want to check the version, click **Disconnect** when you’re done.
+2. Review **Installed firmware** and **Firmware to install**. For Resolve, you can also choose a trusted local update file. The file stays on your computer.
+3. Click **Install firmware**. **Keep USB connected until verification finishes.** The updater compares the selected firmware with the module and skips writing if they already match.
+4. After verification, the updater asks the module to restart in normal mode. If it doesn’t start, unplug USB and power it on normally.
 
-## Adding a module
+## Troubleshooting
 
-Copy the Resolve entry in `modules.mjs` and set the instructions, USB IDs, exact USB product string, board ID, manifest magic, application and manifest addresses, page size and RAM limit. The module appears in the dropdown automatically. Give each module a unique USB product string and board ID so the updater can distinguish hardware and firmware.
+**The updater says USB is unavailable.** Use desktop Chrome or Edge. Safari, Firefox, iPhone and iPad are unsupported. If the embedded updater reports that USB access is blocked, [open the updater directly](https://dirkdebruin1.github.io/firmware-updater/).
 
-This assumes the same DfuSe commands and block numbering as Resolve, one transfer per uniform flash page, page-aligned application and manifest, and the Intel HEX format from the Resolve repository’s `firmware/tools/package_usb_update.py`. Other image formats or USB protocols require changes to `image.mjs` or `dfu.mjs`.
+**The device list is empty.** Close the device picker and expand **USB connection help** for guidance specific to your computer. Try another data cable and repeat the update-mode steps. Resolve requires the Trilling USB bootloader to be installed.
 
-## USB connection help
+**The installed version is unknown.** The updater recognizes builds in its [firmware list](modules.mjs). An older or unlisted build can appear as unknown even when it works normally.
 
-If the device list is empty, close the picker and expand **USB connection help**. The same guidance opens automatically if the browser cannot open or claim the device. It uses the browser platform and the selected module’s USB IDs. The page cannot inspect installed drivers or permissions and never changes system settings.
+**The update was interrupted.** Reconnect in update mode and retry. If the updater can’t identify DARP, select **DARP** and expand **DARP manual update and recovery** for the firmware download and STM32CubeProgrammer instructions.
 
-See [Chrome’s WebUSB platform guidance](https://developer.chrome.com/docs/capabilities/build-for-webusb) and [Microsoft’s WinUSB documentation](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/automatic-installation-of-winusb).
+## Repository
 
-## Resolve update speed
-
-The updater compares the installed application and manifest with the selected file. An exact match finishes without changing anything. During an update it skips unchanged application pages and avoids erasing blank pages. It reads back the full application before writing and verifying the manifest. The bootloader must support page reads and preserve the address pointer across ABORT and page erases.
-
-Run the simulation from the updater folder with `node --test tests/*.mjs`.
-
-## Copyright
+This repository contains the browser updater and [bundled firmware files](firmware/). See the [maintenance guide](MAINTENANCE.md) for local setup, tests, release packaging and Shopify embedding.
 
 Copyright © 2026 Trilling. All rights reserved. See the [copyright and usage notice](COPYRIGHT.md).
-
-## Shopify embed
-
-Paste the entire [embed snippet](shopify-embed.txt) into a Custom Liquid block. The `?embed=1` option removes the standalone page margins inside the iframe. The updater reports the card height whenever it changes. The parent script accepts messages only from that iframe and its configured origin.
