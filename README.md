@@ -43,3 +43,7 @@ Run the simulation from the updater folder with `node --test tests/*.mjs`.
 ## Copyright
 
 Copyright © 2026 Trilling. All rights reserved. See the [copyright and usage notice](COPYRIGHT.md).
+
+## Shopify embed
+
+Paste the entire [embed snippet](shopify-embed.txt) into a Custom Liquid block. The `?embed=1` option removes the standalone page margins inside the iframe. The updater reports the card height whenever it changes. The parent script accepts messages only from that iframe and its configured origin.

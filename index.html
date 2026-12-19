@@ -8,6 +8,7 @@
   body { margin: 0; background: transparent; color: #202524; font: 16px/1.5 system-ui, sans-serif }
   main { width: min(94%, 520px); margin: 8vh auto; padding: clamp(20px,5vw,36px);
     background: white; border: 1px solid #d5dad6; border-radius: 14px }
+  main.embedded { margin-block: 0 }
   h1 { margin: 0 0 24px; display: flex; align-items: center; gap: 10px; font: bold 13px monospace; letter-spacing: .1em }
   p { margin: 0 0 8px; font-size: 15px; color: #4a544f }
   label { font-size: 14px; font-weight: 600 }
@@ -136,6 +137,15 @@
   firmware.onchange = changeSource;
   file.onchange = loadImage;
   const embedded = window.self !== window.top;
+  if (embedded && new URLSearchParams(location.search).has("embed")) {
+    const card = get("main");
+    card.classList.add("embedded");
+    // Report only the card height. The viewport can be taller when a panel closes.
+    new ResizeObserver(() => {
+      const height = Math.ceil(card.getBoundingClientRect().height);
+      window.parent.postMessage({ type: "trilling-updater-height", height }, "*");
+    }).observe(card, { box: "border-box" });
+  }
   const policy = document.permissionsPolicy ?? document.featurePolicy;
   const warning = compatibilityMessage(navigator, window.isSecureContext, embedded, policy);
   if (warning) {
