@@ -2,9 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { modules } from "../modules.mjs";
-import { parseUpdate, versionName } from "../image.mjs";
-import { connect } from "../dfu.mjs";
+import { modules } from "../js/modules.mjs";
+import { parseUpdate, versionName } from "../js/image.mjs";
+import { connect } from "../js/dfu.mjs";
 
 const target = modules.find(m => m.name === "Resolve");
 const hex = new URL("../" + target.releases[0].file, import.meta.url);

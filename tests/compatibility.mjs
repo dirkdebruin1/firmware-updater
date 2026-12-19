@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compatibilityMessage, usbBlockedByPolicy } from "../help.mjs";
+import { compatibilityMessage, usbBlockedByPolicy } from "../js/help.mjs";
 
 test("supported browsers including Android can continue", () => {
   assert.equal(compatibilityMessage({ usb: {}, userAgent: "Android" }, true, true), "");

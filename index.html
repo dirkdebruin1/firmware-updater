@@ -62,10 +62,10 @@
   </details>
 </main>
 <script type="module">
-  import { modules } from "./modules.mjs";
-  import { imageCapacity, parseUpdate, versionName } from "./image.mjs";
-  import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./help.mjs";
-  import { connect, UsbAccessError } from "./dfu.mjs";
+  import { modules } from "./js/modules.mjs";
+  import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
+  import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
+  import { connect, UsbAccessError } from "./js/dfu.mjs";
 
   const get = selector => document.querySelector(selector);
   const menu = get("#module"), firmware = get("#firmware");
