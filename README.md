@@ -2,7 +2,7 @@
 
 **[Open the firmware updater](https://dirkdebruin1.github.io/firmware-updater/)** in Google Chrome or Microsoft Edge on a computer.
 
-Check the firmware version on your Trilling module and install updates over USB directly from your browser. The updater loads the selected firmware automatically. You don’t need to download this repository or install an app.
+Check the firmware version on supported STM32-based Trilling modules and install updates over USB directly from your browser. The updater loads the selected firmware automatically. You don’t need to download this repository or install an app.
 
 Check the **Module** menu for the latest list of supported modules. If yours isn’t listed, don’t select a different model.
 
@@ -16,7 +16,7 @@ Check the **Module** menu for the latest list of supported modules. If yours isn
 
 Select your module and follow the instructions shown in the updater. The button to hold and the USB device name vary by model.
 
-### Currently supported modules
+### Currently supported STM32 modules
 
 | Module | While connecting USB | Device to select |
 | --- | --- | --- |
