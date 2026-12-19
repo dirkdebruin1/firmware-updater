@@ -11,11 +11,17 @@
   main.embedded { margin-block: 0 }
   h1 { margin: 0 0 24px; display: flex; align-items: center; gap: 10px; font: bold 13px monospace; letter-spacing: .1em }
   p { margin: 0 0 8px; font-size: 15px; color: #4a544f }
-  .panel { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
+  .step h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 18px }
+  .badge { display: grid; place-items: center; flex: none; width: 26px; height: 26px;
+    background: #08695b; color: white; border-radius: 50%; font-size: 14px }
+  #install-step { margin-top: 24px; padding-top: 20px; border-top: 1px solid #d5dad6 }
+  #install-step.pending .badge { background: #e2e7e4; color: #59645f }
+  #connect-step.complete { background: #e9f7f1; padding: 16px; border-radius: 8px; color: #124e42 }
+  .complete h2 { margin-bottom: 6px }
+  #installed { font-size: 15px; overflow-wrap: anywhere }
+  #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
     border-left: 4px solid #d88b19; border-radius: 6px; color: #342a19; font-size: 15px }
-  .panel h2 { margin: 0 0 8px; font-size: 16px }
-  #connection { background: #e9f7f1; border-color: #087666; color: #124e42 }
-  #connection p { margin: 8px 0 0; color: inherit }
+  #instructions h3 { margin: 0 0 8px; font-size: 16px }
   #instructions ol { margin: 0; padding-left: 1.4em }
   #instructions li { padding-left: 3px; overflow-wrap: anywhere }
   #instructions li + li { margin-top: 7px }
@@ -26,9 +32,13 @@
   input::file-selector-button { cursor: pointer; margin-right: 12px }
   button { background: #08695b; color: white; font-weight: 600; cursor: pointer; border: none }
   button:disabled { background: #e2e7e4; color: #59645f; cursor: default }
-  #connect { background: white; color: #08695b; border: 1px solid currentColor }
+  #connect { margin-bottom: 0 }
+  .complete #connect { width: auto; margin: 6px 0 -6px; padding: 6px 0; background: transparent;
+    color: #075e51; text-decoration: underline; text-underline-offset: 3px; font-size: 14px }
+  .complete #connect:disabled { color: #59645f; text-decoration: none }
+  #connect-status:not(:empty) { margin-top: 10px }
   progress { width: 100%; accent-color: #08695b }
-  output { display: block; color: #08695b; font-size: 15px }
+  output:not([hidden]) { display: block; color: #08695b; font-size: 15px }
   details { margin-top: 16px; font-size: 14px }
   summary { cursor: pointer; font-weight: 600 }
   #help { white-space: pre-line; overflow-wrap: anywhere; margin-top: 10px }
@@ -41,48 +51,54 @@
     FIRMWARE UPDATER
   </h1>
   <div id="controls" hidden>
-    <label for="module">Module</label>
-    <select id="module"></select>
-    <section id="instructions" class="panel" aria-labelledby="setup-title">
-      <h2 id="setup-title">Put <span id="model"></span> in update mode</h2>
-      <ol>
-        <li><strong>Switch off the rack.</strong> Unplug all patch cables from the module.</li>
-        <li><strong>Remove the module from the rack</strong> to reach the USB port on the back. Disconnect the <strong>rack power cable</strong> before plugging in USB.</li>
-        <li>Press and hold <strong id="hold"></strong>. Keep holding it while you plug in a <strong id="cable"></strong>.</li>
-        <li id="release"></li>
-        <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
-      </ol>
+    <section class="step" id="connect-step" aria-labelledby="connect-title">
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="connect-title"><span class="badge" id="connect-badge">1</span><span id="connect-heading">Connect your module</span></h2>
+        <div id="installed" hidden>Installed firmware · <strong></strong></div>
+      </div>
+      <div id="setup">
+        <label for="module">Module</label>
+        <select id="module"></select>
+        <section id="instructions" aria-labelledby="setup-title">
+          <h3 id="setup-title">Put <span id="model"></span> in update mode</h3>
+          <ol>
+            <li><strong>Switch off the rack.</strong> Unplug all patch cables from the module.</li>
+            <li><strong>Remove the module from the rack</strong> to reach the USB port on the back. Disconnect the <strong>rack power cable</strong> before plugging in USB.</li>
+            <li>Press and hold <strong id="hold"></strong>. Keep holding it while you plug in a <strong id="cable"></strong>.</li>
+            <li id="release"></li>
+            <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
+          </ol>
+        </section>
+      </div>
+      <button id="connect" disabled>Connect</button>
+      <output id="connect-status"></output>
+      <details id="usb-help" hidden>
+        <summary>USB connection help</summary>
+        <div id="help"></div>
+      </details>
     </section>
-    <div aria-live="polite" aria-atomic="true">
-      <section id="connection" class="panel" hidden aria-labelledby="connection-title">
-        <h2 id="connection-title"><span aria-hidden="true">✓ </span><span id="connected-model"></span> connected</h2>
-        <div id="installed">Installed firmware · <strong></strong></div>
-        <p id="next-step"></p>
-      </section>
-    </div>
-    <button id="connect" disabled>Connect</button>
-    <label for="firmware">Firmware to install</label>
-    <select id="firmware"></select>
-    <input type="file" aria-label="Firmware update" accept=".hex" hidden disabled>
-    <button id="program" disabled>Install firmware</button>
-    <progress hidden aria-label="Update progress"></progress>
+    <section class="step pending" id="install-step" aria-labelledby="install-title">
+      <h2 id="install-title"><span class="badge">2</span>Install firmware</h2>
+      <label for="firmware">Firmware version</label>
+      <select id="firmware"></select>
+      <input type="file" aria-label="Firmware update" accept=".hex" hidden disabled>
+      <button id="program" disabled>Install firmware</button>
+      <progress hidden aria-label="Update progress"></progress>
+      <output id="install-status"></output>
+      <details id="recovery" hidden>
+        <summary>DARP manual update and recovery</summary>
+        <p>Use this option if the updater cannot recognize DARP or an update was interrupted.</p>
+        <a id="download" download>Download the selected DARP firmware (.hex)</a>
+        <p>Disconnect from the updater. Reconnect DARP while holding BOOT0, then release it once detected.
+          In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
+          select USB and connect. Under Erasing &amp; Programming, open the HEX file, enable Verify programming
+          and select Start Programming. Avoid full chip erase and leave Option Bytes unchanged.
+          After verification, unplug USB and power on normally.</p>
+      </details>
+    </section>
   </div>
-  <output>Loading…</output>
+  <output id="compatibility">Loading…</output>
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
-  <details hidden>
-    <summary>USB connection help</summary>
-    <div id="help"></div>
-  </details>
-  <details id="recovery" hidden>
-    <summary>DARP manual update and recovery</summary>
-    <p>Use this option if the updater cannot recognize DARP or an update was interrupted.</p>
-    <a id="download" download>Download the selected DARP firmware (.hex)</a>
-    <p>Disconnect from the updater. Reconnect DARP while holding BOOT0, then release it once detected.
-      In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
-      select USB and connect. Under Erasing &amp; Programming, open the HEX file, enable Verify programming
-      and select Start Programming. Avoid full chip erase and leave Option Bytes unchanged.
-      After verification, unplug USB and power on normally.</p>
-  </details>
 </main>
 <script type="module">
   import { modules } from "./js/modules.mjs";
@@ -94,29 +110,32 @@
   const menu = get("#module"), firmware = get("#firmware");
   const file = get("input[type=file]"), button = get("#program");
   const link = get("#connect"), installed = get("#installed strong");
-  const bar = get("progress"), status = get("output");
-  const help = get("details");
+  const bar = get("progress"), help = get("#usb-help");
+  const connectionStatus = get("#connect-status"), installStatus = get("#install-status");
   let target, image, device, session;
   function busy(value) {
     file.disabled = firmware.disabled = link.disabled = value;
-    menu.disabled = value || Boolean(session);
-    button.disabled = value || !image || !session;
-    link.textContent = session ? "Disconnect" : "Connect";
-    get("#instructions").hidden = Boolean(session);
-    get("#connection").hidden = !session;
+    const connected = Boolean(session);
+    menu.disabled = value || connected;
+    button.disabled = value || !image || !connected;
+    link.textContent = connected ? "Disconnect" : "Connect";
+    get("#setup").hidden = connected;
+    get("#installed").hidden = !connected;
+    get("#connect-step").classList.toggle("complete", connected);
+    get("#install-step").classList.toggle("pending", !connected);
+    get("#connect-badge").textContent = connected ? "✓" : "1";
+    get("#connect-heading").textContent = connected ? target.name + " connected" : "Connect your module";
   }
-  function show(message, error = false) {
-    const inPanel = Boolean(session) && !error && bar.hidden;
-    get("#next-step").textContent = inPanel ? message : "";
-    get("#next-step").hidden = !inPanel;
-    status.classList.toggle("error", error);
-    status.textContent = inPanel ? "" : message;
+  function show(output, message, error = false) {
+    output.classList.toggle("error", error);
+    output.textContent = message;
   }
   for (const module of modules) menu.add(new Option(module.name));
   function reset() {
     target = modules[menu.selectedIndex];
     get("#model").textContent = target.name;
-    get("#connected-model").textContent = target.name;
+    show(connectionStatus, "");
+    help.hidden = true;
     get("#hold").textContent = target.instructions.hold;
     get("#cable").textContent = target.instructions.cable;
     get("#release").textContent = target.instructions.release;
@@ -137,19 +156,18 @@
     return loadImage();
   }
   async function loadImage() {
-    help.hidden = true;
     image = null;
     bar.hidden = true;
     busy(true);
     try {
       let source = file.files[0];
       if (firmware.value) {
-        show("Loading firmware…");
+        show(installStatus, "Loading firmware…");
         const response = await fetch(firmware.value);
         if (!response.ok) throw Error("Could not load the bundled firmware. Reload or choose a file.");
         source = await response.blob();
       }
-      if (!source) return show("Choose a trusted update file to begin.");
+      if (!source) return show(installStatus, "Choose a trusted update file.");
       if (source.size > 16 * imageCapacity(target)) throw Error("File too large.");
       image = parseUpdate(await source.text(), target);
       if (firmware.value && versionName(target, image.app) !== target.releases[firmware.selectedIndex].version)
@@ -158,9 +176,10 @@
         get("#download").href = firmware.value;
         get("#recovery").hidden = false;
       }
-      show(session ? "Ready to install." : "Connect to check the installed version.");
+      show(installStatus, "");
     } catch (error) {
-      show(error.message, true);
+      image = null;
+      show(installStatus, error.message, true);
     } finally {
       busy(false);
     }
@@ -181,13 +200,14 @@
   const policy = document.permissionsPolicy ?? document.featurePolicy;
   const warning = compatibilityMessage(navigator, window.isSecureContext, embedded, policy);
   if (warning) {
-    show(warning, true);
+    show(get("#compatibility"), warning, true);
     if (embedded && window.isSecureContext && usbBlockedByPolicy(navigator, policy)) {
       const standalone = get("#standalone");
       standalone.href = location.href;
       standalone.hidden = false;
     }
   } else {
+    get("#compatibility").hidden = true;
     get("#controls").hidden = false;
     reset();
   }
@@ -201,38 +221,38 @@
   navigator.usb?.addEventListener("disconnect", event => {
     if (event.device !== device || !session) return;
     disconnect();
-    if (!link.disabled) {
-      busy(false);
-      bar.hidden = true;
-      show("USB disconnected.");
-    }
+    // A restart also disconnects USB. Let the active installation report its result.
+    if (!bar.hidden) return;
+    busy(link.disabled);
+    show(connectionStatus, "USB disconnected.", true);
   });
 
   link.onclick = async () => {
     busy(true);
     bar.hidden = help.hidden = true;
+    show(connectionStatus, "");
+    if (image) show(installStatus, "");
     try {
       if (session) {
         await disconnect();
-        return show("Disconnected.");
+        return show(connectionStatus, "Disconnected.");
       }
       device = await navigator.usb.requestDevice({ filters: [target.usb] });
-      show("Reading installed firmware…");
+      show(connectionStatus, "Reading installed firmware…");
       session = await connect(device, target);
       installed.textContent = session.installed;
-      show(image ? "Check the selected version below before installing." :
-        "Select a firmware file below.");
+      show(connectionStatus, "");
     } catch (error) {
       if (!device || error instanceof UsbAccessError) {
         const cancelled = !device && error.name === "NotFoundError";
         const blocked = !device && ["SecurityError", "NotAllowedError"].includes(error.name);
-        show(cancelled ? "No device selected." : blocked ?
+        show(connectionStatus, cancelled ? "No device selected." : blocked ?
           "Check USB permissions in your browser’s site settings and try again." : error.message, !cancelled);
         get("#help").textContent = usbHelp(target);
         help.hidden = false;
         help.open = !cancelled;
       } else {
-        show(error.message + " Reconnect in update mode and try again.", true);
+        show(connectionStatus, error.message + " Reconnect in update mode and try again.", true);
       }
       await disconnect();
     } finally {
@@ -248,16 +268,20 @@
         bar.hidden = false;
         bar.max = total;
         bar.value = done;
-        show(phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
+        show(installStatus, phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
       });
       await disconnect();
       const result = updated ? "Firmware installed and verified." : "This version is already installed.";
-      show(result + (restartAccepted
+      show(installStatus, result + (restartAccepted
         ? " " + target.name + " is starting in normal mode."
         : " Automatic restart was not confirmed. If needed, unplug USB and power on normally."));
     } catch (error) {
       bar.hidden = true;
-      show(error.message + " Reconnect in update mode and try again.", true);
+      const usbError = !session || error instanceof UsbAccessError ||
+        ["NetworkError", "NotFoundError", "InvalidStateError", "SecurityError", "NotAllowedError"].includes(error.name);
+      show(installStatus, "");
+      show(usbError ? connectionStatus : installStatus,
+        error.message + " Reconnect in update mode and try again.", true);
       await disconnect();
     } finally {
       busy(false);

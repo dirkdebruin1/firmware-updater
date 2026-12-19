@@ -28,12 +28,12 @@ export async function connect(device, target) {
   async function send(request, block = 0, data = new Uint8Array()) {
     const result = await device.controlTransferOut(setup(request, block), data);
     if (result.status !== "ok" || result.bytesWritten !== data.length)
-      throw Error("USB write failed.");
+      throw new UsbAccessError("USB write failed.");
   }
   async function read(request, length, block = 0) {
     const result = await device.controlTransferIn(setup(request, block), length);
     if (result.status !== "ok" || result.data?.byteLength !== length)
-      throw Error("Incomplete USB response.");
+      throw new UsbAccessError("Incomplete USB response.");
     return new Uint8Array(result.data.buffer, result.data.byteOffset, length);
   }
   async function download(block, data) {
@@ -47,7 +47,7 @@ export async function connect(device, target) {
       if (delay > 5000) break;
       await new Promise(resolve => setTimeout(resolve, Math.max(1, delay)));
     }
-    throw Error("DFU operation timed out.");
+    throw new UsbAccessError("DFU operation timed out.");
   }
   function command(code, address) {
     const data = new Uint8Array(5);

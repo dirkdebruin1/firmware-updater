@@ -18,7 +18,7 @@ If several devices appear as `STM32 BOOTLOADER`, disconnect the others before co
 ## Check or update
 
 1. Click **Connect** and choose your device. This only reads the installed firmware. If you just wanted to check the version, click **Disconnect**.
-2. Review **Firmware to install**, then click **Install firmware**. Keep USB connected until verification finishes.
+2. Review **Firmware version**, then click **Install firmware**. Keep USB connected until verification finishes.
 
 The updater skips writing if the firmware already matches. After verification, it asks the module to restart. If it doesn’t start, unplug USB and power it on normally.
 
