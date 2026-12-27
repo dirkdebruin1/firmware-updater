@@ -27,7 +27,8 @@ export const modules = [{
 }, {
   name: "DARP",
   protocol: "stm32f411-rom",
-  firmwareMarkers: ["ARP1 Step Wrap", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
+  // Both generations include these labels. Step Wrap changed in v0.2.0.
+  firmwareMarkers: ["ARP1 Micro Offset", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
   manualRecovery: true,
   releases: [
     {

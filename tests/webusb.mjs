@@ -153,6 +153,23 @@ test("DARP verifies the listed build and skips identical firmware", async () => 
   assert.deepEqual([erased, written], [[], []]);
 });
 
+test("DARP recognizes manual v0.2.0 builds only with the full set of shared markers", async () => {
+  const { device, flash, written, erased } = darpDevice();
+  // Keep the vectors, remove the old release fingerprint and its Step Wrap label.
+  flash.fill(255, 8);
+  flash.write("DARP\0V0.2.0\0ARP1 Steps\0ARP1 Gate Chance\0", 128);
+  const markers = ["ARP1 Micro Offset", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="];
+  markers.forEach((s, i) => flash.write(s, 512 + 64 * i));
+  assert.equal((await connect(device, darp)).installed, "DARP (unknown version)");
+  for (const [i, marker] of markers.entries()) {
+    const offset = 512 + 64 * i;
+    flash[offset] = 0;
+    await assert.rejects(connect(device, darp), UnidentifiedFirmwareError);
+    flash.write(marker, offset);
+  }
+  assert.deepEqual([written, erased], [[], []]);
+});
+
 test("DARP replaces changed sectors, writes vectors last and preserves higher flash", async () => {
   const { device, flash, erased, written } = darpDevice();
   for (const i of [500, 22000, 38000, 51000, 98000]) flash[i] ^= 1;
