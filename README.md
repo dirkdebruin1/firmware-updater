@@ -4,7 +4,9 @@
 
 ## Manuals
 
-[Trilling Downloads](https://downloads.trillingsynths.com/) always links to the latest published editions.
+[Trilling Downloads](https://downloads.trillingsynths.com/) opens each PDF in a new tab. Use the PDF viewer to save a copy.
+
+For firmware releases, set `manual` in `js/modules.mjs` on the release the PDF covers. Keep releases newest first. If a release has no manual, the updater and Downloads page show the closest earlier edition with a notice. Adding the matching PDF path clears that notice automatically.
 
 | Module | Current manual | Archived edition |
 | --- | --- | --- |

@@ -31,6 +31,7 @@
   #installed strong { text-align: right }
   #comparison:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid #bdded4; font-weight: 600 }
   #manual { margin: 0 0 14px; font-size: 14px }
+  #manual span:not([hidden]) { display: block; margin-top: 4px }
   #manual a { color: #08695b; font-weight: 600 }
   #notes { margin: -4px 0 10px }
   #notes summary { color: #08695b }
@@ -110,8 +111,8 @@
         <ul id="changes"></ul>
       </details>
       <p id="manual" hidden>
-        <a download target="_blank" rel="noopener"></a>
-        <span hidden>This edition predates the Rhythm Editor.</span>
+        <a target="_blank" rel="noopener"></a>
+        <span hidden></span>
       </p>
       <button id="program" disabled>Install firmware</button>
       <progress hidden aria-label="Update progress"></progress>
@@ -153,13 +154,13 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=7",
+    "./js/modules.mjs": "./js/modules.mjs?v=8",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
 </script>
 <script type="module">
-  import { modules, usbFilters, compareFirmware, releaseLabel } from "./js/modules.mjs";
+  import { modules, usbFilters, compareFirmware, releaseLabel, manualFor } from "./js/modules.mjs";
   import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
   import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
   import { connect, ModuleMismatchError, UnidentifiedFirmwareError, UsbAccessError } from "./js/dfu.mjs";
@@ -236,17 +237,15 @@
   function changeSource() {
     const release = target.releases?.find(r => r.file === firmware.value);
     const notes = release?.notes ?? [];
-    const edition = release?.previousManual && !release.manual
-      ? target.releases.find(r => r.version === release.previousManual) : release;
-    const pdf = edition?.manual ?? target.manual;
+    const { pdf, version, notice } = manualFor(target, release);
     get("#manual").hidden = !pdf;
     if (pdf) {
       const manual = get("#manual a");
       manual.href = pdf;
-      manual.download = pdf.split("/").pop();
-      const label = edition?.manual ? " " + edition.version : "";
-      manual.textContent = "Download " + target.name + label + " manual (PDF)";
-      get("#manual span").hidden = !edition?.manual || edition === release;
+      manual.textContent = `View ${target.name} manual (PDF)${version ? " · " + version : ""}`;
+      const message = get("#manual span");
+      message.textContent = notice;
+      message.hidden = !notice;
     }
     get("#notes").hidden = !notes.length;
     get("#notes").open = false;

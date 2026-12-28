@@ -8,7 +8,6 @@ export const modules = [{
   releases: [
     {
       version: "v0.2.0", date: "2026-12-28",
-      previousManual: "v0.1.1",
       bytes: 105780, crc32: 0x22fafed6, file: "firmware/resolve-v0.2.0.hex",
       notes: ["Combine two clock divisions in the new Rhythm Editor, preview your rhythm live, sync resets to MIDI or CV, and choose which parts of a saved set to load."],
     },
@@ -33,7 +32,6 @@ export const modules = [{
   ramEnd: 0x20005000,
 }, {
   name: "DARP",
-  manual: "manuals/darp/Trilling DARP Manual 2026-12-28.pdf",
   protocol: "stm32f411-rom",
   // Both generations include these labels. Step Wrap changed in v0.2.0.
   firmwareMarkers: ["ARP1 Micro Offset", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
@@ -47,6 +45,7 @@ export const modules = [{
     },
     {
       version: "Build 69fefc7", date: "2026-09-02",
+      manual: "manuals/darp/Trilling DARP Manual 2026-12-28.pdf",
       bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
       notes: [
         "Adds latch mode and prevents duplicate MIDI Note On messages when the same scale note is latched in more than one octave.",
@@ -83,4 +82,15 @@ export function compareFirmware(releases, installed, selected) {
   if (current < 0) return "Installed version unrecognized. Check the selected firmware before installing.";
   if (choice === current) return current === 0 ? "Already up to date" : "Selected version already installed";
   return choice < current ? "Update available" : "Older version selected";
+}
+
+// Releases are newest first. Never point older firmware at a newer manual.
+export function manualFor({ releases = [], manual }, release) {
+  const index = releases.indexOf(release);
+  const edition = index < 0 ? undefined : releases.slice(index).find(r => r.manual);
+  const pdf = edition?.manual ?? manual;
+  const notice = pdf && index >= 0 && edition !== release
+    ? `This manual does not yet cover the changes in firmware ${release.version}.`
+    : "";
+  return { pdf, version: edition?.version, notice };
 }

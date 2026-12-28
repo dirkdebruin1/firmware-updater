@@ -1,5 +1,5 @@
 import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { modules } from "./js/modules.mjs";
+import { modules, manualFor } from "./js/modules.mjs";
 
 mkdirSync("_site");
 for (const dir of ["updater", "js", "firmware", "images", "manuals"]) {
@@ -33,8 +33,7 @@ const rows = [];
 products.sort((a, b) => a.name.localeCompare(b.name, "en"));
 for (const { name, slug = name.toLowerCase(), filename = name, releases = [], manual } of products) {
   const editions = releases.filter(r => r.manual);
-  const latest = editions[0];
-  const pdf = latest?.manual ?? manual;
+  const { pdf, version, notice } = manualFor({ releases, manual }, releases[0]);
   if (!pdf) continue;
   for (const edition of editions) {
     copyFileSync(edition.manual, "_site/" + slug + "-" + edition.version + ".pdf");
@@ -43,11 +42,9 @@ for (const { name, slug = name.toLowerCase(), filename = name, releases = [], ma
   copyFileSync(pdf, "_site/" + slug + ".pdf");
   const download = `Trilling ${filename} Manual.pdf`;
   copyFileSync(pdf, "_site/" + download);
-  const version = latest ? " <small>" + latest.version + "</small>" : "";
-  rows.push(`<div class="manual"><strong>${name}</strong>${version}
-    <a href="${encodeURIComponent(download)}" download="${download}" aria-label="Download ${name} manual as PDF">Download PDF ↓</a></div>`);
-  if (latest && latest !== releases[0]) {
-    rows.push(`<p>This manual covers firmware ${latest.version}. Features added in ${releases[0].version} are not covered.</p>`);
-  }
+  const label = version ? " <small>" + version + "</small>" : "";
+  rows.push(`<div class="manual"><strong>${name}</strong>${label}
+    <a href="${encodeURIComponent(download)}" target="_blank" rel="noopener" aria-label="View ${name} manual as PDF in a new tab">View PDF ↗</a></div>`);
+  if (notice) rows.push(`<p>${notice}</p>`);
 }
 writeFileSync("_site/index.html", readFileSync("index.html", "utf8").replace("<!-- manuals -->", rows.join("\n")));
