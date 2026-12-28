@@ -6,9 +6,16 @@
 
 [Trilling Downloads](https://downloads.trillingsynths.com/) always links to the latest published editions.
 
-[4051](https://downloads.trillingsynths.com/4051.pdf) · [DARP](https://downloads.trillingsynths.com/darp.pdf) · [MC2VQ](https://downloads.trillingsynths.com/mc2vq.pdf) · [Passaggio](https://downloads.trillingsynths.com/passaggio.pdf) · [Resolve](https://downloads.trillingsynths.com/resolve.pdf) · [T=3ˣ·2ʸ](https://downloads.trillingsynths.com/t3x2y.pdf)
+| Module | Current manual | Archived edition |
+| --- | --- | --- |
+| 4051 | [Latest PDF](https://downloads.trillingsynths.com/Trilling%204051%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/4051/Trilling%204051%20Manual%202026-12-28.pdf) |
+| DARP | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20DARP%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/darp/Trilling%20DARP%20Manual%202026-12-28.pdf) |
+| MC2VQ | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20MC2VQ%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/mc2vq/Trilling%20MC2VQ%20Manual%202026-12-28.pdf) |
+| Passaggio | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20Passaggio%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/passaggio/Trilling%20Passaggio%20Manual%202026-12-28.pdf) |
+| Resolve | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20Resolve%20Manual.pdf) | [v0.1.1](https://downloads.trillingsynths.com/manuals/resolve/Trilling%20Resolve%20Manual%20v0.1.1.pdf) |
+| T3x2y | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20T3x2y%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/t3x2y/Trilling%20T3x2y%20Manual%202026-12-28.pdf) |
 
-The [Resolve v0.1.1 edition](https://downloads.trillingsynths.com/resolve-v0.1.1.pdf) predates the Rhythm Editor and other v0.2.0 features.
+The short links such as `/resolve.pdf` remain available. Dated editions use the archive date. The Resolve v0.1.1 edition predates the Rhythm Editor and other v0.2.0 features.
 
 ## Connect your module
 

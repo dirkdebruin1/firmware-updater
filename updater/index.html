@@ -153,7 +153,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=6",
+    "./js/modules.mjs": "./js/modules.mjs?v=7",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
@@ -243,6 +243,7 @@
     if (pdf) {
       const manual = get("#manual a");
       manual.href = pdf;
+      manual.download = pdf.split("/").pop();
       const label = edition?.manual ? " " + edition.version : "";
       manual.textContent = "Download " + target.name + label + " manual (PDF)";
       get("#manual span").hidden = !edition?.manual || edition === release;
