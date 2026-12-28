@@ -9,7 +9,12 @@ export const modules = [{
     {
       version: "v0.2.0", date: "2026-12-28",
       bytes: 105780, crc32: 0x22fafed6, file: "firmware/resolve-v0.2.0.hex",
-      notes: ["Combine two clock divisions in the new Rhythm Editor, preview your rhythm live, sync resets to MIDI or CV, and choose which parts of a saved set to load."],
+      notes: [
+        "Control your sequence with MIDI clock or Resolve’s new internal clock (20–300 BPM).",
+        "Create complex rhythms by combining two clock divisions in the new Rhythm Editor, with independent offsets and live previews.",
+        "Synchronize sequence resets to MIDI, CV or a configurable step count.",
+        "Name your saved sets and selectively load chords, root and scale, tiles or rhythm.",
+      ],
     },
     {
       version: "v0.1.1", date: "2026-12-15",
