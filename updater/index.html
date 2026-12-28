@@ -64,6 +64,10 @@
   summary { cursor: pointer; font-weight: 600 }
   #help { white-space: pre-line; overflow-wrap: anywhere; margin-top: 10px }
   .hold-control { color: #b51c19 }
+  #report { margin: 14px 0; padding: 14px; border-radius: 8px; background: #fff5dc }
+  #report a, #previous a { color: #075e51; font-weight: 600 }
+  #report button, #previous button { width: auto; margin: 4px 10px 4px 0; padding: 8px 14px }
+  #report output, #previous output { margin-top: 6px }
   .error { color: #aa3223 }
 </style>
 <main>
@@ -99,6 +103,11 @@
       <button id="connect" disabled>Connect</button>
       <output id="connect-status"></output>
       <a id="blank-recovery" href="./darp-recovery/" target="_blank" rel="noopener" hidden>Open DARP recovery in a new tab ↗</a>
+      <section id="report" hidden role="alert">
+        <p><strong>Please send the full log to Trilling.</strong> It includes browser details, firmware versions and USB activity. No serial number or firmware contents are included.</p>
+        <button hidden>Share log</button><a download>Download full log</a>
+        <output></output>
+      </section>
       <details id="usb-help" hidden>
         <summary>USB connection help</summary>
         <div id="help"></div>
@@ -148,6 +157,12 @@
   </section>
   <output id="compatibility">Loading…</output>
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
+  <details id="previous" hidden>
+    <summary>Previous failed or interrupted update</summary>
+    <p>Please send this log to Trilling if you need help. Nothing is sent automatically.</p>
+    <button hidden>Share log</button><a download>Download full log</a>
+    <output></output>
+  </details>
 </main>
 <script>
   window.addEventListener("load", () => {
@@ -163,7 +178,7 @@
 {
   "imports": {
     "./js/modules.mjs": "./js/modules.mjs?v=12",
-    "./js/dfu.mjs": "./js/dfu.mjs?v=3"
+    "./js/dfu.mjs": "./js/dfu.mjs?v=4"
   }
 }
 </script>
@@ -172,6 +187,10 @@
   import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
   import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
   import { connect, ModuleMismatchError, UnidentifiedFirmwareError, BlankApplicationError, UsbAccessError } from "./js/dfu.mjs";
+
+  import { traced } from "./js/trace.mjs";
+  import { journal, previousLog } from "./js/journal.mjs";
+  import { offerLog } from "./js/share.mjs";
 
   const get = selector => document.querySelector(selector);
   const menu = get("#module"), firmware = get("#firmware");
@@ -183,13 +202,29 @@
   const recovery = get("#recovery");
   let recoveryNeeded = false;
   const blankRecovery = get("#blank-recovery");
+  let record, programming = false;
+  function showPrevious() {
+    const previous = previousLog();
+    if (previous) offerLog(get("#previous"), previous, "Trilling-previous.txt");
+  }
+  showPrevious();
+  function failed(error) {
+    record ??= journal(target.name, navigator.userAgent);
+    record.failure(error);
+    offerLog(get("#report"), record.text(), "Trilling-" + target.name + ".txt");
+    get("#report").scrollIntoView({ block:"nearest" });
+  }
+  window.addEventListener("beforeunload", event => {
+    if (programming) { event.preventDefault(); event.returnValue = true; }
+  });
   function showMismatch(error) {
     if (error instanceof BlankApplicationError) {
       recoveryNeeded = false;
       blankRecovery.hidden = false;
-      show(connectionStatus, "Two checks found no firmware. USB cannot identify a blank module. If the front panel says DARP, use recovery to install DARP v0.2.0.");
+      show(connectionStatus, record.history() + "Two checks found no firmware. USB cannot identify a blank module. If the front panel says DARP, use recovery to install DARP v0.2.0.");
     } else {
-      show(connectionStatus, error.message, true);
+      const history = error instanceof UnidentifiedFirmwareError ? record.history() : "";
+      show(connectionStatus, history + error.message, true);
     }
   }
   function refreshComparison() {
@@ -230,6 +265,8 @@
   }
   for (const module of modules) menu.add(new Option(module.name, module.name));
   function reset() {
+    get("#report").hidden = true;
+    record = null;
     blankRecovery.hidden = true;
     recoveryNeeded = false;
     target = modules.find(module => module.name === menu.value);
@@ -301,6 +338,7 @@
     } catch (error) {
       image = null;
       show(installStatus, error.message, true);
+      failed(error);
     } finally {
       busy(false);
     }
@@ -342,9 +380,10 @@
 
   navigator.usb?.addEventListener("disconnect", event => {
     if (event.device !== device || !session) return;
+    record.log("USB disconnected");
+    if (programming) return;
     disconnect();
-    // A restart also disconnects USB. Let the active installation report its result.
-    if (!bar.hidden) return;
+    failed(Error("Unexpected USB disconnect"));
     busy(link.disabled);
     show(connectionStatus, "USB disconnected.", true);
   });
@@ -361,12 +400,22 @@
         await disconnect();
         return show(connectionStatus, "Disconnected.");
       }
+      get("#report").hidden = true;
+      showPrevious();
+      record = journal(target.name, navigator.userAgent);
+      record.log("Requesting USB device · selected " + (firmware.value || "local file"));
       device = await navigator.usb.requestDevice({ filters: usbFilters });
       show(connectionStatus, "Checking the module and reading firmware…");
-      session = await connect(device, target);
+      await record.lookup(device.serialNumber);
+      session = await connect(traced(device, record.log, target.pageSize ?? 2048), target);
+      record.identified(session.installed);
       installed.textContent = session.installed;
-      show(connectionStatus, "");
+      const needsRepair = target.manifest && ["No firmware record", "Invalid firmware record", "Firmware checksum failed"].includes(session.installed);
+      show(connectionStatus, needsRepair
+        ? record.history() + target.name + " needs recovery. Select the latest firmware below and click Install firmware."
+        : "");
     } catch (error) {
+      if (device || error.name !== "NotFoundError") failed(error);
       recoveryNeeded = error instanceof UnidentifiedFirmwareError;
       if (error instanceof ModuleMismatchError) {
         showMismatch(error);
@@ -388,6 +437,7 @@
   };
 
   get("#again").onclick = () => {
+    get("#usb-help").before(get("#report"));
     get("#finished").hidden = true;
     get("#controls").hidden = false;
     menu.value = "";
@@ -398,14 +448,25 @@
   button.onclick = async () => {
     if (!session || !image) return;
     let writeStarted = false;
+    programming = true;
+    get("#report").hidden = true;
+    const requested = versionName(target, image.app);
+    record.log((verifyOnly ? "Verify " : "Install ") + requested);
+    let lastPhase;
     busy(true);
     try {
       const { updated, restartAccepted } = await session.program(image, (phase, done, total) => {
+        if (phase !== lastPhase) { record.log(phase); lastPhase = phase; }
         bar.hidden = false;
         bar.max = total;
         bar.value = done;
         show(installStatus, phase + " · " + Math.floor(done * 100 / total) + "% — Keep USB connected.");
-      }, { verifyOnly, onWriteStart: () => { writeStarted = true; } });
+      }, { verifyOnly, onWriteStart: () => {
+        record.begin(session.installed, requested);
+        writeStarted = true;
+      } });
+      record.complete(requested);
+      record.log("Restart accepted: " + restartAccepted);
       await disconnect();
       get("#outcome").textContent = updated ? "Update complete" : "Already installed";
       get("#verified").textContent = target.name + " · " + versionName(target, image.app) +
@@ -416,8 +477,13 @@
       get("#controls").hidden = true;
       get("#finished").hidden = false;
       get("#result").focus();
+      if (!restartAccepted) {
+        get("#finished").append(get("#report"));
+        failed(Error("Firmware verified, automatic restart unconfirmed"));
+      }
     } catch (error) {
       bar.hidden = true;
+      failed(error);
       recoveryNeeded = writeStarted || error instanceof UnidentifiedFirmwareError;
       const usbError = !session || error instanceof UsbAccessError ||
         ["NetworkError", "NotFoundError", "InvalidStateError", "SecurityError", "NotAllowedError"].includes(error.name);
@@ -430,6 +496,7 @@
       }
       await disconnect();
     } finally {
+      programming = false;
       busy(false);
     }
   };

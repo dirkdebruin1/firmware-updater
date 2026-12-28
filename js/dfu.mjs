@@ -140,7 +140,7 @@ export async function connect(device, target, registry = modules) {
     return label;
   }
 
-  async function program(image, progress, verifyOnly) {
+  async function program(image, progress, verifyOnly, onWriteStart) {
     const size = target.pageSize;
     const pages = [];
     for (let offset = 0; offset < image.app.length; offset += size) {
@@ -171,6 +171,7 @@ export async function connect(device, target, registry = modules) {
     }
     if (verifyOnly) throw Error("Verification failed. No firmware was written.");
 
+    await onWriteStart?.();
     // Invalidate first, including on retries in the same bootloader session.
     const steps = 3 + erase.length + changed.length + pages.length;
     let done = 0;
@@ -334,7 +335,7 @@ async function connectF411(target, candidates, { command, send, read, download }
     const changed = sectors.filter((start, i) =>
       app.subarray(start, sectors[i + 1]).some((byte, j) => byte !== flash[start + j]));
     const blocks = [];
-    onWriteStart?.();
+    await onWriteStart?.();
     for (const start of changed) {
       progress("Preparing " + target.name, 20, 100);
       await command(0x41, target.app + start);

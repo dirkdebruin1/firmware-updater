@@ -389,3 +389,21 @@ test("DARP never offers blank recovery when the second read changes", async () =
   assert.deepEqual(written, []);
   assert.deepEqual(erased, []);
 });
+
+test("both installers await a verified recovery record before the first erase", async () => {
+  for (const [model, firmware, sim] of [
+    [darp, update, darpDevice()],
+    [target, image, mockDevice(target, Buffer.alloc(meta + size, 255), size)]
+  ]) {
+    if (model === darp) sim.flash[17000] ^= 1;
+    const session = await connect(sim.device, model);
+    await assert.rejects(session.program(firmware, () => {}, {
+      async onWriteStart() {
+        await Promise.resolve();
+        throw Error("Storage blocked");
+      }
+    }), /Storage blocked/);
+    assert.deepEqual(sim.erased, []);
+    assert.deepEqual(sim.written, []);
+  }
+});
