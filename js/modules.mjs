@@ -20,7 +20,7 @@ export const modules = [{
       ],
     },
   ],
-  instructions: { ...usbSetup, hold: "the encoder button on the front" },
+  instructions: { ...usbSetup, hold: "the encoder knob on the front" },
   usb: { vendorId: 0x0483, productId: 0xdf11 },
   product: "Chord-seq USB updater",
   board: 0x01030001,
