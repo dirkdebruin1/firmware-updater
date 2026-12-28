@@ -55,6 +55,16 @@ async function open(page, name, scenario = "normal", embedded = true) {
       const sim = window.sim = mockDevice(target, flash, target.pageSize || 2048);
       const device = sim.device;
       device.serialNumber = scenario === "swapped" && attempt > 1 ? "DIFFERENT" : "SIMULATED-ONLY";
+      if (scenario === "transient") {
+        const send = device.controlTransferOut;
+        device.controlTransferOut = (setup, data) => {
+          if (setup.request === 1 && setup.value === 2) {
+            device.controlTransferOut = send;
+            throw new DOMException("Temporary error", "NetworkError");
+          }
+          return send(setup, data);
+        };
+      }
       if (scenario === "interrupted" || (["retry", "swapped"].includes(scenario) && attempt === 1)) {
         const send = device.controlTransferOut;
         device.controlTransferOut = (setup, data) => {
@@ -152,9 +162,10 @@ for (const name of ["DARP", "Resolve"]) {
     await ui.locator("#connect").click();
     await expect(ui.locator("#restore, #program").filter({visible:true})).toHaveCount(1);
     if (name === "DARP") {
-      await ui.locator("#confirm-model").fill("DARP");
-      await ui.locator("#restore").click();
-    } else await ui.locator("#program").click();
+      await expect(ui.locator("#program")).toHaveText("Resume installation");
+      await expect(ui.locator("#firmware")).toBeDisabled();
+    }
+    await ui.locator("#program").click();
     await expect(ui.locator("#report")).toBeVisible();
     await expect(ui.locator("#connect")).toBeHidden();
     await expect(ui.locator("#install-step")).toBeHidden();
@@ -197,9 +208,10 @@ for (const name of ["DARP","Resolve"]) {
     await expect(ui.locator("#connect")).toHaveText("Reconnect and check");
     await ui.locator("#connect").click();
     if (name === "DARP") {
-      await ui.locator("#confirm-model").fill("DARP");
-      await ui.locator("#restore").click();
-    } else await ui.locator("#program").click();
+      await expect(ui.locator("#program")).toHaveText("Resume installation");
+      await expect(ui.locator("#firmware")).toBeDisabled();
+    }
+    await ui.locator("#program").click();
     await expect(ui.locator("#finished #report")).toContainText("Recovery worked", {timeout:15000});
     const file = page.waitForEvent("download");
     await ui.locator("#report a").click();
@@ -217,4 +229,12 @@ test("reconnect refuses a different serial without touching flash", async ({page
   await ui.locator("#connect").click();
   await expect(ui.locator("#report")).toBeVisible();
   expect(await page.evaluate(() => sim.erased.length + sim.written.length)).toBe(0);
+});
+
+test("DARP offers the log after an automatic retry", async ({page}) => {
+  const ui = await open(page, "DARP", "transient");
+  await ui.locator("#connect").click();
+  await ui.locator("#program").click();
+  await expect(ui.locator("#finished #report")).toContainText("Recovery worked");
+  await expect(ui.locator("#verified")).toContainText("Installed and verified");
 });

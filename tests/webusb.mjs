@@ -222,8 +222,8 @@ test("DARP recovery distinguishes blank firmware from a wrong device or layout",
 
 test("DARP signals possible interruption only once an erase is about to start", async () => {
   const { device, flash } = darpDevice();
-  const session = await connect(device, darp);
   flash[17000] ^= 1;
+  const session = await connect(device, darp);
   let started = false;
   const onWriteStart = () => { started = true; };
   await assert.rejects(session.program(update, () => {}, { verifyOnly: true, onWriteStart }), /No firmware was written/);
@@ -237,12 +237,12 @@ test("DARP signals possible interruption only once an erase is about to start", 
   assert.equal(started, true);
 });
 
-test("DARP detects failed verification and only erases the changed sector", async () => {
+test("DARP stops at failed startup sector verification before touching other sectors", async () => {
   const { device, flash, erased, restarts } = darpDevice(true);
   flash[17000] ^= 1;
   const session = await connect(device, darp);
   await assert.rejects(session.program(update, () => {}), /verification failed/);
-  assert.deepEqual(erased, [16384]);
+  assert.deepEqual(erased, [0]);
   assert.deepEqual(restarts, []);
 });
 
@@ -406,4 +406,86 @@ test("both installers await a verified recovery record before the first erase", 
     assert.deepEqual(sim.erased, []);
     assert.deepEqual(sim.written, []);
   }
+});
+
+function recoveryBoard() {
+  const {flash} = darpDevice();
+  const data = new Map();
+  const store = {getItem:k=>data.get(k) ?? null, setItem:(k,v)=>data.set(k,v), removeItem:k=>data.delete(k)};
+  function board(serial="test") {
+    const sim = mockDevice(darp, flash, 2048);
+    sim.device.serialNumber = serial;
+    return {...sim, open:()=>connect(sim.device,darp,modules,{store})};
+  }
+  return {flash,store,data,board};
+}
+const older = parseUpdate(readFileSync(new URL("../" + darp.releases[1].file, import.meta.url),"utf8"),darp);
+
+for (const stage of ["erase","verification"]) {
+  test("DARP interrupted downgrade during " + stage + " resumes only its pinned release", async () => {
+    const {board,flash,data} = recoveryBoard();
+    const first = board();
+    const session = await first.open();
+    const send = first.device.controlTransferOut;
+    first.device.controlTransferOut = (setup,bytes) => {
+      const result = send(setup,bytes);
+      if (stage==="erase" && first.erased.includes(65536)) throw Error("unplugged");
+      return result;
+    };
+    await assert.rejects(session.program(older,phase=>{
+      if (stage==="verification" && phase==="Final verification") throw Error("unplugged");
+    }),/unplugged/);
+    assert.equal(first.restarts.length,0);
+    assert.equal(data.size,1);
+    if(stage==="erase") {
+      assert.equal(flash.readUInt32LE(0),0xffffffff);
+      await assert.rejects(board("different").open(),UnidentifiedFirmwareError);
+      flash[30000]^=1;
+      await assert.rejects(board().open(),/saved recovery record/);
+      flash[30000]^=1;
+    }
+    const next = board();
+    const resumed = await next.open();
+    assert.equal(resumed.resume,darp.releases[1]);
+    await assert.rejects(resumed.program(update,()=>{}),/expected release/);
+    assert.equal(next.erased.length+next.written.length,0);
+    await resumed.program(older,()=>{});
+    assert.equal(data.size,0);
+    assert.equal(flash.subarray(0,older.app.length).equals(older.app),true);
+    assert.equal(flash.subarray(131072).every(b=>b===42),true);
+    assert.deepEqual(next.erased,[]);
+    if(stage==="verification") assert.deepEqual(next.written,[]);
+    else assert.equal(next.written.at(-1),0);
+  });
+}
+
+test("DARP refuses changed flash and unavailable checkpoint storage before erasing", async ()=>{
+  const {board,flash,store}=recoveryBoard();
+  const sim=board();
+  const session=await sim.open();
+  flash[17000]^=1;
+  await assert.rejects(session.program(older,()=>{}),/Flash changed/);
+  flash[17000]^=1;
+  store.setItem=()=>{throw Error("storage full")};
+  await assert.rejects(session.program(older,()=>{}),/storage full/);
+  assert.deepEqual(sim.erased,[]);
+});
+
+test("DARP rechecks a single transient write failure and writes vectors last",async ()=>{
+  const {board}=recoveryBoard();
+  const sim=board();
+  const session=await sim.open();
+  const send=sim.device.controlTransferOut;
+  let failed=false;
+  sim.device.controlTransferOut=(setup,bytes)=>{
+    if(!failed && setup.request===1 && setup.value===2) {
+      failed=true;
+      throw new DOMException("lost transfer","NetworkError");
+    }
+    return send(setup,bytes);
+  };
+  await session.program(older,()=>{});
+  assert.equal(failed,true);
+  assert.equal(sim.written.at(-1),0);
+  assert.equal(sim.restarts.length,1);
 });

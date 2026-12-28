@@ -1,4 +1,5 @@
 import { crc32, versionName } from "./image.mjs";
+import { checkpoints, equal, programSectors } from "./sectors.mjs";
 import { modules } from "./modules.mjs";
 
 // Matches firmware/Targets/f103-usb-boot/Src/boot_dfu.c.
@@ -22,7 +23,7 @@ function requireMatch(selected, matches, reason) {
   if (matches[0] !== selected) throw new ModuleMismatchError(selected, matches[0]);
 }
 
-export async function connect(device, target, registry = modules) {
+export async function connect(device, target, registry = modules, options = {}) {
   const product = device.productName?.trim().replace(/\s+/g, " ");
   const candidates = registry.filter(m => device.vendorId === m.usb.vendorId &&
     device.productId === m.usb.productId && product === m.product);
@@ -85,9 +86,15 @@ export async function connect(device, target, registry = modules) {
   }
 
   if (rom) await checkF411Layout(device, iface, target);
-  const [state] = await read(5, 1);
-  if (state === 10) await send(4); // Clear error
-  else if (state !== 2) await send(6); // Abort previous transfer
+  async function idle() {
+    const [state] = await read(5,1);
+    if (state === 2) return;
+    if (state === 10) await send(4);
+    else if (!rom || state === 5 || state === 9) await send(6);
+    else throw new UsbAccessError("Bootloader busy.");
+    if (rom && (await read(5,1))[0] !== 2) throw new UsbAccessError("Bootloader not ready.");
+  }
+  await idle();
 
   // Both bootloaders execute Leave DFU on GETSTATUS after an empty DNLOAD.
   // A disconnect is expected at this point, even before the reply arrives.
@@ -110,8 +117,9 @@ export async function connect(device, target, registry = modules) {
   }
 
   if (rom) {
-    const result = await connectF411(target, candidates, { command, send, read, download });
-    return session(result.installed, result.program);
+    const result = await connectF411(target, candidates, { command, send, read, download, idle },
+      device.serialNumber, options);
+    return { ...session(result.installed, result.program), resume:result.resume };
   }
 
   // ABORT switches transfer direction while preserving the address pointer.
@@ -257,32 +265,42 @@ async function readFlashName(device, interfaceNumber) {
   throw Error("Missing internal flash descriptor.");
 }
 
-async function connectF411(target, candidates, { command, send, read, download }) {
+async function connectF411(target,candidates,{command,send,read,download,idle},serial,options) {
   const blockSize = 2048;
-  // Read using the detected bootloader layout, independent of the menu.
-  const { app: base, appLimit } = candidates[0];
+  const {app:base,appLimit} = candidates[0];
   const capacity = appLimit - base;
-  const sectors = [0, 16384, 32768, 49152, 65536];
-  async function inspect(report) {
-    await command(0x21, base);
-    await send(6);
-    const flash = new Uint8Array(capacity);
-    for (let offset = 0; offset < capacity; offset += blockSize) {
-      flash.set(await read(2, blockSize, 2 + offset / blockSize), offset);
-      report?.((offset + blockSize) / capacity);
-    }
-    await send(6);
+  const end = () => send(6);
+  async function inspect(start,limit) {
+    await command(0x21,base);
+    await end();
+    const flash = new Uint8Array(limit-start);
+    for(let offset=start;offset<limit;offset+=blockSize)
+      flash.set(await read(2,blockSize,2+offset/blockSize),offset-start);
+    await end();
     return flash;
   }
+  async function scan(start=0,limit=capacity) {
+    const first = await inspect(start,limit);
+    if (!equal(first,await inspect(start,limit)))
+      throw new UsbAccessError("Firmware reads disagree. No further writes.");
+    return first;
+  }
+  const io = {
+    scan, end, idle,
+    transient:error => error.name==="NetworkError" || error.name==="TimeoutError",
+    async erase(offset) {
+      await command(0x41,base+offset);
+      await end();
+    },
+    async write(offset,bytes) {
+      await command(0x21,base+offset);
+      await download(2,bytes);
+    }
+  };
 
   async function identify(flash) {
-    // Blank flash cannot identify a model. Only offer the separate, guarded
-    // recovery flow after two full reads. Never create an install session.
-    if (target.name === "DARP" && candidates.includes(target) && flash.every(b => b === 255)) {
-      if (!(await inspect()).every(b => b === 255))
-        throw new UsbAccessError("Firmware reads disagree. Reconnect in update mode and try again.");
-      throw new BlankApplicationError(target, null, "The application area is blank.");
-    }
+    if(target.name==="DARP" && candidates.includes(target) && flash.every(b=>b===255))
+      throw new BlankApplicationError(target,null,"The application area is blank.");
     const words = new DataView(flash.buffer, flash.byteOffset, flash.byteLength);
     const reset = words.getUint32(4, true);
     const text = new TextDecoder().decode(flash);
@@ -319,40 +337,30 @@ async function connectF411(target, candidates, { command, send, read, download }
     return version ?? target.name + " (unknown version)";
   }
 
-  async function program({ app }, progress, verifyOnly, onWriteStart) {
-    if (app.length > capacity || !target.releases.some(r => r.bytes === app.length && r.crc32 === crc32(app)))
-      throw Error("Unrecognized " + target.name + " firmware.");
-    const flash = await inspect(f => progress("Checking installed firmware", f * 20, 100));
-    await identify(flash);
-    const matches = data => app.every((byte, i) => byte === data[i]);
-    if (matches(flash)) {
-      progress("Verified", 100, 100);
-      return false;
-    }
-    if (verifyOnly) throw Error("Verification failed. No firmware was written.");
-
-    // Erase only changed sectors. If the vector table changes, restore it last.
-    const changed = sectors.filter((start, i) =>
-      app.subarray(start, sectors[i + 1]).some((byte, j) => byte !== flash[start + j]));
-    const blocks = [];
-    await onWriteStart?.();
-    for (const start of changed) {
-      progress("Preparing " + target.name, 20, 100);
-      await command(0x41, target.app + start);
-      const end = Math.min(app.length, sectors[sectors.indexOf(start) + 1] ?? capacity);
-      for (let offset = start; offset < end; offset += blockSize) blocks.push(offset);
-    }
-    for (const [i, offset] of blocks.reverse().entries()) {
-      progress("Installing firmware", 20 + 60 * i / blocks.length, 100);
-      // Explicit addressing also covers a short final transfer.
-      await command(0x21, target.app + offset);
-      await download(2, app.subarray(offset, offset + blockSize));
-    }
-    await send(6);
-    const result = await inspect(f => progress("Checking the installation", 80 + f * 19, 100));
-    if (!matches(result)) throw Error(target.name + " verification failed.");
-    progress("Verified", 100, 100);
-    return true;
+  const original = await scan();
+  const isDarp = target.name==="DARP" && candidates.includes(target);
+  const checkpoint = isDarp ? await checkpoints(target,serial,options.store,original) : null;
+  let installed;
+  try {
+    installed = await identify(original);
+  } catch (error) {
+    if (!(error instanceof UnidentifiedFirmwareError) || !isDarp) throw error;
+    if (original.every(b=>b===0)) throw new UsbAccessError("All-zero flash read. Check the connection.");
+    if (checkpoint?.release) installed = "Interrupted installation";
+    else throw error;
   }
-  return { installed: await identify(await inspect()), program };
+
+  async function program({app},progress,verifyOnly,onWriteStart) {
+    progress("Checking installed firmware",0,100);
+    const flash=await scan();
+    if (!equal(flash,original)) {
+      if (verifyOnly) throw Error("Verification failed. No firmware was written.");
+      await identify(flash);
+      throw Error("Flash changed after connection. Reconnect in update mode.");
+    }
+    if (options.store && !checkpoint) throw Error("No board serial. Installation stopped.");
+    return programSectors({target,app,flash,checkpoint,io,progress,onWriteStart,verifyOnly,
+      onRetry:options.onRetry, log:options.log ?? (()=>{})});
+  }
+  return {installed,program,resume:checkpoint?.release};
 }

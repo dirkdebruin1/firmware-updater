@@ -176,7 +176,7 @@
 {
   "imports": {
     "./js/modules.mjs": "./js/modules.mjs?v=12",
-    "./js/dfu.mjs": "./js/dfu.mjs?v=4"
+    "./js/dfu.mjs": "./js/dfu.mjs?v=5"
   }
 }
 </script>
@@ -263,12 +263,13 @@
     get("#downgrade").hidden = !comparison?.downgrade;
     if (comparison?.downgrade) button.setAttribute("aria-describedby", "downgrade");
     else button.removeAttribute("aria-describedby");
-    verifyOnly = Boolean(selected && selected === session.installed &&
+    verifyOnly = Boolean(!session?.resume && selected && selected === session.installed &&
       target.releases?.some(r => r.version === selected));
-    button.textContent = verifyOnly ? "Verify and restart" : "Install firmware";
+    button.textContent = session?.resume ? "Resume installation" : verifyOnly ? "Verify and restart" : "Install firmware";
   }
   function busy(value) {
     file.disabled = firmware.disabled = link.disabled = value || !target;
+    if (session?.resume) firmware.disabled = file.disabled = true;
     const connected = Boolean(session);
     const stopped = !get("#report").hidden;
     const recovery = !blankRecovery.hidden;
@@ -451,13 +452,23 @@
         throw Error("Different USB device selected");
       originalSerial = device.serialNumber;
       await record.lookup(originalSerial);
-      session = await connect(traced(device, record.log, target.pageSize ?? 2048), target);
+      session = await connect(traced(device, record.log, target.pageSize ?? 2048), target, modules, {
+        store: target.name === "DARP" ? localStorage : undefined, log: record.log,
+        onRetry: () => { recovering = true; }
+      });
+      if (session.resume && firmware.value !== session.resume.file) {
+        firmware.value = session.resume.file;
+        await changeSource();
+        if (!image) throw Error("Could not load the interrupted release.");
+      }
       record.identified(session.installed);
       installed.textContent = session.installed;
       const needsRepair = target.manifest && ["No firmware record", "Invalid firmware record", "Firmware checksum failed"].includes(session.installed);
-      recovering = retry || needsRepair || record.pending();
+      recovering = Boolean(session.resume) || retry || needsRepair || record.pending();
       retry = false;
-      show(connectionStatus, needsRepair
+      show(connectionStatus, session.resume
+        ? "Interrupted DARP installation found. Resume " + session.resume.version + " below."
+        : needsRepair
         ? record.history() + target.name + " needs recovery. Select the latest firmware below and click Install firmware."
         : "");
     } catch (error) {
