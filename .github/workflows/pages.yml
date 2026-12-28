@@ -16,7 +16,13 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -26,8 +32,21 @@ jobs:
           node-version: 24
       - run: node --test tests/*.mjs
       - run: node build-site.mjs
+      - name: Install browser test dependencies
+        working-directory: tests/browser
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Chrome with simulated WebUSB devices
+        working-directory: tests/browser
+        run: npx playwright test --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chrome-${{ runner.os }}
+          path: tests/browser/test-results/**/*.png
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: _site
 
