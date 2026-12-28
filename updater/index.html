@@ -27,7 +27,9 @@
   #again { margin: 16px 0 0 }
   .complete h2 { margin-bottom: 6px }
   #installed { font-size: 15px; overflow-wrap: anywhere }
-  #blank-recovery { color: #08695b; font-weight: 650; text-underline-offset: 3px }
+  #blank-recovery { margin-top: 12px }
+  #confirm-model { width: 100%; padding: 10px; font: inherit; margin: 8px 0; border: 1px solid #87978f; border-radius: 6px }
+  #finished #report { background: #f0f5f3 }
   #installed div:not([hidden]):not(:empty) { display: flex; justify-content: space-between; gap: 12px }
   #installed strong { text-align: right }
   #comparison:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid #bdded4; font-weight: 600 }
@@ -64,11 +66,12 @@
   summary { cursor: pointer; font-weight: 600 }
   #help { white-space: pre-line; overflow-wrap: anywhere; margin-top: 10px }
   .hold-control { color: #b51c19 }
+  .badge[hidden] { display: none }
   #report { margin: 14px 0; padding: 14px; border-radius: 8px; background: #fff5dc }
   #report a, #previous a { color: #075e51; font-weight: 600 }
   #report button, #previous button { width: auto; margin: 4px 10px 4px 0; padding: 8px 14px }
   #report output, #previous output { margin-top: 6px }
-  .error { color: #aa3223 }
+  output.error { color: #aa3223 }
 </style>
 <main>
   <h1>
@@ -94,15 +97,20 @@
         <section id="instructions" hidden aria-labelledby="setup-title">
           <h3 id="setup-title">Put <span id="model"></span> in update mode</h3>
           <ol>
-            <li>Switch off the rack. Unplug the patch cables and remove the module to reach the rear USB port. Disconnect the rack power cable before plugging in USB.</li>
+            <li><strong id="retry-unplug" hidden>Unplug USB. </strong>Switch off the rack. Unplug the patch cables and remove the module to reach the rear USB port. Disconnect the rack power cable before plugging in USB.</li>
             <li>Plug a <span id="cable"></span> into your computer. Press and hold <strong class="hold-control" id="hold"></strong> while plugging the other end into the module. <span id="release"></span></li>
-            <li>Click <strong>Connect</strong> and select <strong id="usb-name"></strong>.</li>
+            <li>Click <strong id="connect-action">Connect</strong> and select <strong id="usb-name"></strong>.</li>
           </ol>
         </section>
       </div>
       <button id="connect" disabled>Connect</button>
       <output id="connect-status"></output>
-      <a id="blank-recovery" href="./darp-recovery/" target="_blank" rel="noopener" hidden>Open DARP recovery in a new tab ↗</a>
+      <section id="blank-recovery" hidden>
+        <p>Disconnect any other STM32 boards. Check the front panel. Installing DARP firmware on another module could stop it working.</p>
+        <label for="confirm-model">If the panel says DARP, type DARP below.</label>
+        <input id="confirm-model" autocomplete="off" spellcheck="false">
+        <button id="restore" disabled>Restore DARP v0.2.0</button>
+      </section>
       <section id="report" hidden role="alert">
         <p><strong>Please send the full log to Trilling.</strong> It includes browser details, firmware versions and USB activity. No serial number or firmware contents are included.</p>
         <button hidden>Share log</button><a download>Download full log</a>
@@ -134,16 +142,6 @@
       <button id="program" disabled>Install firmware</button>
       <progress hidden aria-label="Update progress"></progress>
       <output id="install-status"></output>
-      <details id="recovery" hidden>
-        <summary>Recover DARP</summary>
-        <p>Only continue if you have confirmed the module is DARP. Try reconnecting in update mode first. If that fails, follow these manual recovery steps.</p>
-        <a id="download" download>Download the selected DARP firmware (.hex)</a>
-        <p>Disconnect from the updater. Press and hold <strong class="hold-control">the BOOT0 button on the back</strong> while reconnecting USB-C to DARP. Keep holding for a few seconds, then release. The screen should stay blank.
-          In <a href="https://www.st.com/en/development-tools/stm32cubeprog.html" target="_blank" rel="noopener">STM32CubeProgrammer</a>,
-          select USB and connect. Under Erasing &amp; Programming, open the HEX file, enable Verify programming
-          and select Start Programming. Avoid full chip erase and leave Option Bytes unchanged.
-          After verification, unplug USB. With the rack switched off, reconnect rack power and reinstall the module before switching the rack on.</p>
-      </details>
     </section>
   </div>
   <section id="finished" hidden aria-labelledby="result-title">
@@ -158,8 +156,8 @@
   <output id="compatibility">Loading…</output>
   <a id="standalone" hidden target="_blank" rel="noopener">Open updater in a new tab</a>
   <details id="previous" hidden>
-    <summary>Previous failed or interrupted update</summary>
-    <p>Please send this log to Trilling if you need help. Nothing is sent automatically.</p>
+    <summary>Previous diagnostic log</summary>
+    <p>This log is stored in this browser. Nothing is sent automatically.</p>
     <button hidden>Share log</button><a download>Download full log</a>
     <output></output>
   </details>
@@ -189,7 +187,7 @@
   import { connect, ModuleMismatchError, UnidentifiedFirmwareError, BlankApplicationError, UsbAccessError } from "./js/dfu.mjs";
 
   import { traced } from "./js/trace.mjs";
-  import { journal, previousLog } from "./js/journal.mjs";
+  import { journal, previousLog } from "./js/journal.mjs?v=2";
   import { offerLog } from "./js/share.mjs";
 
   const get = selector => document.querySelector(selector);
@@ -199,18 +197,39 @@
   const bar = get("progress"), help = get("#usb-help");
   const connectionStatus = get("#connect-status"), installStatus = get("#install-status");
   let target, image, device, session, verifyOnly;
-  const recovery = get("#recovery");
-  let recoveryNeeded = false;
   const blankRecovery = get("#blank-recovery");
-  let record, programming = false;
+  let record, programming = false, retry = false, recovering = false, originalSerial;
+  const confirmation = get("#confirm-model"), restore = get("#restore");
+  const supportText = get("#report p").innerHTML;
+  function recovered() {
+    record.log("Recovery successful");
+    record.saveLog();
+    get("#previous").hidden = true;
+    get("#again").before(get("#report"));
+    get("#report p").textContent = "Recovery worked. Could you send the full log to Trilling? It helps us investigate the original problem. Sharing is optional.";
+    offerLog(get("#report"), record.text(), "Trilling-" + target.name + "-recovered.txt");
+  }
+  function retryOnce(error, message) {
+    if (retry || recovering) {
+      stopForSupport(error, "Recovery stopped. The firmware could not be verified.");
+      return;
+    }
+    record.failure(error);
+    retry = true;
+    get("#previous").hidden = true;
+    show(connectionStatus, message + " Reconnect the same module for a fresh check.", true);
+  }
   function showPrevious() {
     const previous = previousLog();
     if (previous) offerLog(get("#previous"), previous, "Trilling-previous.txt");
   }
   showPrevious();
-  function failed(error) {
+  function stopForSupport(error, message) {
     record ??= journal(target.name, navigator.userAgent);
     record.failure(error);
+    get("#report p").innerHTML = supportText;
+    show(connectionStatus, message, true);
+    help.hidden = blankRecovery.hidden = get("#previous").hidden = true;
     offerLog(get("#report"), record.text(), "Trilling-" + target.name + ".txt");
     get("#report").scrollIntoView({ block:"nearest" });
   }
@@ -219,12 +238,18 @@
   });
   function showMismatch(error) {
     if (error instanceof BlankApplicationError) {
-      recoveryNeeded = false;
+      record.log("Two blank reads. DARP confirmation required");
+      recovering = true;
+      confirmation.value = "";
+      restore.disabled = true;
       blankRecovery.hidden = false;
-      show(connectionStatus, record.history() + "Two checks found no firmware. USB cannot identify a blank module. If the front panel says DARP, use recovery to install DARP v0.2.0.");
+      get("#previous").hidden = true;
+      show(connectionStatus, record.history() + "Two checks found no firmware. USB cannot identify a blank module.");
+    } else if (error instanceof UnidentifiedFirmwareError) {
+      if (retry || recovering) stopForSupport(error, "The firmware still cannot be identified. No further changes were made.");
+      else retryOnce(error, "The updater could not identify the firmware.");
     } else {
-      const history = error instanceof UnidentifiedFirmwareError ? record.history() : "";
-      show(connectionStatus, history + error.message, true);
+      show(connectionStatus, error.message, true);
     }
   }
   function refreshComparison() {
@@ -245,19 +270,25 @@
   function busy(value) {
     file.disabled = firmware.disabled = link.disabled = value || !target;
     const connected = Boolean(session);
-    recovery.hidden = value || !target?.manualRecovery || !recoveryNeeded || !image;
-    if (recovery.hidden) recovery.open = false;
-    else get("#download").href = firmware.value;
-    menu.disabled = value || connected;
+    const stopped = !get("#report").hidden;
+    const recovery = !blankRecovery.hidden;
+    link.hidden = stopped || recovery;
+    get("#instructions").hidden = !target || stopped || recovery;
+    get("#install-step").hidden = !target || stopped || recovery || retry;
+    get("#connect-badge").hidden = stopped || recovery;
+    menu.disabled = value || connected || retry || recovery;
     button.disabled = value || !image || !connected;
-    link.textContent = connected ? "Disconnect" : "Connect";
-    get("#setup").hidden = connected;
+    link.textContent = connected ? "Disconnect" : retry ? "Reconnect and check" : "Connect";
+    get("#retry-unplug").hidden = !retry;
+    get("#connect-action").textContent = link.textContent;
+    get("#setup").hidden = connected || stopped || recovery;
     get("#installed").hidden = !connected;
     refreshComparison();
     get("#connect-step").classList.toggle("complete", connected);
     get("#install-step").classList.toggle("pending", !connected);
     get("#connect-badge").textContent = connected ? "✓" : "1";
-    get("#connect-heading").textContent = connected ? target.name + " connected" : "Connect your module";
+    get("#connect-heading").textContent = stopped ? target.name + " update stopped" :
+      recovery ? "DARP recovery" : retry ? target.name + " update interrupted" : connected ? target.name + " connected" : "Connect your module";
   }
   function show(output, message, error = false) {
     output.classList.toggle("error", error);
@@ -266,11 +297,10 @@
   for (const module of modules) menu.add(new Option(module.name, module.name));
   function reset() {
     get("#report").hidden = true;
-    record = null;
+    record = originalSerial = null;
+    retry = recovering = false;
     blankRecovery.hidden = true;
-    recoveryNeeded = false;
     target = modules.find(module => module.name === menu.value);
-    get("#instructions").hidden = get("#install-step").hidden = !target;
     show(connectionStatus, "");
     help.hidden = true;
     firmware.replaceChildren();
@@ -338,7 +368,9 @@
     } catch (error) {
       image = null;
       show(installStatus, error.message, true);
-      failed(error);
+      record ??= journal(target.name, navigator.userAgent);
+      record.failure(error);
+      showPrevious();
     } finally {
       busy(false);
     }
@@ -379,19 +411,24 @@
   }
 
   navigator.usb?.addEventListener("disconnect", event => {
-    if (event.device !== device || !session) return;
+    if (event.device !== device) return;
+    if (!blankRecovery.hidden && !programming) {
+      stopForSupport(Error("USB disconnected before confirmation"), "DARP disconnected before recovery could start.");
+      disconnect();
+      busy(false);
+      return;
+    }
+    if (!session) return;
     record.log("USB disconnected");
     if (programming) return;
     disconnect();
-    failed(Error("Unexpected USB disconnect"));
+    retryOnce(Error("Unexpected USB disconnect"), "USB disconnected.");
     busy(link.disabled);
-    show(connectionStatus, "USB disconnected.", true);
   });
 
   link.onclick = async () => {
     blankRecovery.hidden = true;
     busy(true);
-    recoveryNeeded = false;
     bar.hidden = help.hidden = true;
     show(connectionStatus, "");
     if (image) show(installStatus, "");
@@ -401,37 +438,90 @@
         return show(connectionStatus, "Disconnected.");
       }
       get("#report").hidden = true;
-      showPrevious();
-      record = journal(target.name, navigator.userAgent);
+      if (retry) record.log("Recovery reconnect");
+      else {
+        recovering = false;
+        originalSerial = null;
+        record = journal(target.name, navigator.userAgent);
+      }
       record.log("Requesting USB device · selected " + (firmware.value || "local file"));
       device = await navigator.usb.requestDevice({ filters: usbFilters });
       show(connectionStatus, "Checking the module and reading firmware…");
-      await record.lookup(device.serialNumber);
+      if (retry && originalSerial && device.serialNumber !== originalSerial)
+        throw Error("Different USB device selected");
+      originalSerial = device.serialNumber;
+      await record.lookup(originalSerial);
       session = await connect(traced(device, record.log, target.pageSize ?? 2048), target);
       record.identified(session.installed);
       installed.textContent = session.installed;
       const needsRepair = target.manifest && ["No firmware record", "Invalid firmware record", "Firmware checksum failed"].includes(session.installed);
+      recovering = retry || needsRepair || record.pending();
+      retry = false;
       show(connectionStatus, needsRepair
         ? record.history() + target.name + " needs recovery. Select the latest firmware below and click Install firmware."
         : "");
     } catch (error) {
-      if (device || error.name !== "NotFoundError") failed(error);
-      recoveryNeeded = error instanceof UnidentifiedFirmwareError;
-      if (error instanceof ModuleMismatchError) {
+      if (error instanceof BlankApplicationError) {
+        showMismatch(error);
+        // Release the interface but keep the exact handle for recovery.
+        if (device.opened) await device.close().catch(() => {});
+        return;
+      }
+      if (retry && (device || error.name !== "NotFoundError")) {
+        stopForSupport(error, "The same module could not be verified. No further changes were made.");
+      } else if (error instanceof ModuleMismatchError) {
         showMismatch(error);
       } else if (!device || error instanceof UsbAccessError) {
         const cancelled = !device && error.name === "NotFoundError";
         const blocked = !device && ["SecurityError", "NotAllowedError"].includes(error.name);
         show(connectionStatus, cancelled ? "No device selected." : blocked ?
           "Check USB permissions in your browser’s site settings and try again." : error.message, !cancelled);
+        if (!cancelled) {
+          record.failure(error);
+          retry = true;
+        }
         get("#help").textContent = usbHelp(target);
         help.hidden = false;
         help.open = !cancelled;
       } else {
-        show(connectionStatus, error.message + " Reconnect in update mode and try again.", true);
+        retryOnce(error, "The connection failed.");
       }
       await disconnect();
     } finally {
+      busy(false);
+    }
+  };
+
+  confirmation.oninput = () => { restore.disabled = confirmation.value !== "DARP"; };
+  restore.onclick = async () => {
+    if (!device || programming || blankRecovery.hidden || confirmation.value !== "DARP") return;
+    programming = true;
+    restore.disabled = confirmation.disabled = true;
+    blankRecovery.hidden = true;
+    try {
+      record.log("DARP recovery confirmed");
+      show(connectionStatus, "Checking DARP v0.2.0…");
+      const { prepare } = await import("./darp-recovery/recover.mjs");
+      const response = await fetch("./firmware/darp-v0.2.0.hex", {redirect:"error"});
+      if (!response.ok) throw Error("Recovery download failed " + response.status);
+      const run = await prepare(device, await response.text(), (label, fraction) => {
+        show(connectionStatus, label + " · " + Math.floor(100 * fraction) + "% · Keep USB connected.");
+      }, record.log);
+      record.begin("Blank application", "v0.2.0");
+      await run("DARP");
+      record.complete("v0.2.0");
+      get("#outcome").textContent = "DARP recovered";
+      get("#verified").textContent = "DARP v0.2.0 · Installed and verified.";
+      get("#restart").textContent = "Recovery is complete. You can now reinstall DARP.";
+      get("#controls").hidden = true;
+      get("#finished").hidden = false;
+      recovered();
+      get("#result").focus();
+    } catch (error) {
+      stopForSupport(error, "DARP recovery stopped. The firmware could not be verified.");
+    } finally {
+      await disconnect();
+      programming = confirmation.disabled = false;
       busy(false);
     }
   };
@@ -477,22 +567,25 @@
       get("#controls").hidden = true;
       get("#finished").hidden = false;
       get("#result").focus();
-      if (!restartAccepted) {
-        get("#finished").append(get("#report"));
-        failed(Error("Firmware verified, automatic restart unconfirmed"));
+      if (recovering) recovered();
+      else if (!restartAccepted) {
+        record.failure(Error("Firmware verified, automatic restart unconfirmed"));
+        showPrevious();
       }
     } catch (error) {
       bar.hidden = true;
-      failed(error);
-      recoveryNeeded = writeStarted || error instanceof UnidentifiedFirmwareError;
-      const usbError = !session || error instanceof UsbAccessError ||
-        ["NetworkError", "NotFoundError", "InvalidStateError", "SecurityError", "NotAllowedError"].includes(error.name);
       show(installStatus, "");
-      if (error instanceof ModuleMismatchError) {
+      if (writeStarted) {
+        retryOnce(error, "The installation was interrupted.");
+      } else if (error instanceof BlankApplicationError) {
+        session = null;
+        if (device.opened) await device.close().catch(() => {});
+        showMismatch(error);
+        return;
+      } else if (error instanceof ModuleMismatchError) {
         showMismatch(error);
       } else {
-        show(usbError ? connectionStatus : installStatus,
-          error.message + " Reconnect in update mode and try again.", true);
+        retryOnce(error, "The update stopped before any firmware was erased or written.");
       }
       await disconnect();
     } finally {

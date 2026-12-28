@@ -48,12 +48,14 @@ async function open(page, name, scenario = "normal", embedded = true) {
     flash.set(image.app);
     if (image.manifest) flash.set(image.manifest, target.manifest - target.app);
     if (scenario === "blank") flash.fill(255);
+    let attempt = 0;
     navigator.usb.requestDevice = async ({ filters }) => {
+      attempt++;
       // A fresh bootloader session after reset retains the programmed flash.
       const sim = window.sim = mockDevice(target, flash, target.pageSize || 2048);
       const device = sim.device;
-      device.serialNumber = "SIMULATED-ONLY";
-      if (scenario === "interrupted") {
+      device.serialNumber = scenario === "swapped" && attempt > 1 ? "DIFFERENT" : "SIMULATED-ONLY";
+      if (scenario === "interrupted" || (["retry", "swapped"].includes(scenario) && attempt === 1)) {
         const send = device.controlTransferOut;
         device.controlTransferOut = (setup, data) => {
           if (setup.request === 1 && setup.value === 2)
@@ -118,32 +120,20 @@ for (const scenario of ["empty", "denied", "blank"]) {
     await expect(ui.locator("#program")).toBeDisabled();
     expect(await page.evaluate(() => sim.erased.length + sim.written.length)).toBe(0);
     if (scenario === "empty") await ui.locator("#usb-help summary").click();
+    await expect(ui.locator("#report")).toBeHidden();
     await shot(page, info, scenario);
     if (scenario === "blank") {
       await expect(ui.locator("#blank-recovery")).toBeVisible();
+      await expect(ui.locator("#connect")).toBeHidden();
+      await expect(ui.locator("#instructions")).toBeHidden();
       await expect(ui.locator("#connect-status")).toContainText("Two checks");
-      const popup = page.waitForEvent("popup");
-      await ui.locator("#blank-recovery").click();
-      const recovery = await popup;
-      await expect(recovery.locator("#run")).toBeEnabled();
-      await recovery.evaluate(async () => {
-        const { mockDevice } = await import("/device.mjs");
-        const { modules } = await import("/js/modules.mjs");
-        const target = modules.find(m => m.name === "DARP");
-        navigator.usb.requestDevice = async () => {
-          const sim = window.sim = mockDevice(target, new Uint8Array(524288).fill(255), 2048);
-          return sim.device;
-        };
-      });
-      await recovery.locator("#run").click();
-      await expect(recovery.locator("#confirm")).toBeVisible();
-      await expect(recovery.locator("#restore")).toBeDisabled();
-      await shot(recovery, info, "recovery-confirm");
-      await recovery.locator("#name").fill("DARP");
-      await recovery.locator("#restore").click();
-      await expect(recovery.locator("#status")).toContainText("v0.2.0 verified", { timeout: 15000 });
-      expect(await recovery.evaluate(() => sim.erased.length)).toBe(0);
-      await shot(recovery, info, "recovery-verified");
+      await expect(ui.locator("#restore")).toBeDisabled();
+      await ui.locator("#confirm-model").fill("DARP");
+      await ui.locator("#restore").click();
+      await expect(ui.locator("#verified")).toContainText("Installed and verified", { timeout: 15000 });
+      expect(await page.evaluate(() => sim.erased.length)).toBe(0);
+      await expect(ui.locator("#report")).toContainText("Recovery worked");
+      await shot(page, info, "recovery-verified");
     } else {
       await expect(ui.locator("#help")).toBeVisible();
       await expect(ui.locator("#help")).toContainText({ win32: "WinUSB.sys", linux: "lsusb", darwin: "System Information" }[process.platform]);
@@ -156,8 +146,21 @@ for (const name of ["DARP", "Resolve"]) {
     const ui = await open(page, name, "interrupted");
     await ui.locator("#connect").click();
     await ui.locator("#program").click();
+    await expect(ui.locator("#connect")).toHaveText("Reconnect and check");
+    await expect(ui.locator("#report")).toBeHidden();
+    await shot(page, info, "retry");
+    await ui.locator("#connect").click();
+    await expect(ui.locator("#restore, #program").filter({visible:true})).toHaveCount(1);
+    if (name === "DARP") {
+      await ui.locator("#confirm-model").fill("DARP");
+      await ui.locator("#restore").click();
+    } else await ui.locator("#program").click();
     await expect(ui.locator("#report")).toBeVisible();
-    await expect(ui.locator("#connect-status")).toContainText("Device disconnected");
+    await expect(ui.locator("#connect")).toBeHidden();
+    await expect(ui.locator("#install-step")).toBeHidden();
+    await expect(ui.locator("#setup")).toBeHidden();
+    await expect(ui.locator("#report")).toContainText("send the full log");
+    expect(await ui.locator("main").innerText()).not.toMatch(/retry|try again|reconnect|recover DARP/i);
     await expect(ui.locator("#program")).toBeDisabled();
     await shot(page, info, "interrupted");
     async function download(selector) {
@@ -167,6 +170,7 @@ for (const name of ["DARP", "Resolve"]) {
     }
     const log = await download("#report a");
     expect(log).toMatch(/Recovery record verified[\s\S]*ERASE[\s\S]*Failed DOWNLOAD[\s\S]*STOP/);
+    expect(log).toContain("Recovery reconnect");
     expect(log).not.toContain("SIMULATED-ONLY");
     await page.reload();
     await ui.locator("#previous summary").click();
@@ -183,4 +187,34 @@ test("Resolve with blank application offers reinstall", async ({ page }, info) =
   await shot(page, info, "resolve-recovery");
   await ui.locator("#program").click();
   await expect(ui.locator("#verified")).toContainText("Installed and verified");
+});
+
+for (const name of ["DARP","Resolve"]) {
+  test(name + " successful recovery offers the combined log", async ({ page }, info) => {
+    const ui = await open(page, name, "retry");
+    await ui.locator("#connect").click();
+    await ui.locator("#program").click();
+    await expect(ui.locator("#connect")).toHaveText("Reconnect and check");
+    await ui.locator("#connect").click();
+    if (name === "DARP") {
+      await ui.locator("#confirm-model").fill("DARP");
+      await ui.locator("#restore").click();
+    } else await ui.locator("#program").click();
+    await expect(ui.locator("#finished #report")).toContainText("Recovery worked", {timeout:15000});
+    const file = page.waitForEvent("download");
+    await ui.locator("#report a").click();
+    const text = readFileSync(await (await file).path(), "utf8");
+    expect(text).toMatch(/Failed DOWNLOAD[\s\S]*Recovery reconnect[\s\S]*Recovery successful/);
+    await shot(page, info, "recovered");
+  });
+}
+
+test("reconnect refuses a different serial without touching flash", async ({page}) => {
+  const ui = await open(page, "DARP", "swapped", false);
+  await ui.locator("#connect").click();
+  await ui.locator("#program").click();
+  await expect(ui.locator("#connect")).toHaveText("Reconnect and check");
+  await ui.locator("#connect").click();
+  await expect(ui.locator("#report")).toBeVisible();
+  expect(await page.evaluate(() => sim.erased.length + sim.written.length)).toBe(0);
 });

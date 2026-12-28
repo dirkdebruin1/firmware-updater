@@ -84,3 +84,29 @@ test("sharing is optional, uses the entire log and retains download on rejection
   assert.match(hint.textContent,/Download/);
   assert.equal(await (await fetch(link.href)).text(), full);
 });
+
+test("reload joins interrupted and recovered logs only for the matching device", async t => {
+  const values = new Map();
+  const old = Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+  Object.defineProperty(globalThis,"localStorage",{ configurable:true, value:{
+    setItem:(k,v) => values.set(k,v), getItem:k => values.get(k), removeItem:k => values.delete(k)
+  }});
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis,"localStorage",old);
+    else delete globalThis.localStorage;
+  });
+  const a = journal("DARP","test");
+  await a.lookup("first-serial");
+  a.begin("v1","v2");
+  a.failure(Error("original failure"));
+  const b = journal("DARP","test");
+  await b.lookup("different-serial");
+  assert.doesNotMatch(b.text(),/original failure/);
+  const c = journal("DARP","test");
+  await c.lookup("first-serial");
+  c.begin("blank","v2");
+  c.complete("v2");
+  c.saveLog();
+  assert.match(previousLog(),/original failure[\s\S]*Verified v2/);
+  assert.doesNotMatch(previousLog(),/first-serial/);
+});
