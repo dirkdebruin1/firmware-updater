@@ -359,11 +359,11 @@
       } else if (!device || error instanceof UsbAccessError) {
         const cancelled = !device && error.name === "NotFoundError";
         const blocked = !device && ["SecurityError", "NotAllowedError"].includes(error.name);
-        show(connectionStatus, cancelled ? "No device selected." : blocked ?
+        show(connectionStatus, cancelled ? "No device selected. If the list was empty, check the USB connection help below." : blocked ?
           "Check USB permissions in your browser’s site settings and try again." : error.message, !cancelled);
         get("#help").textContent = usbHelp(target);
         help.hidden = false;
-        help.open = !cancelled;
+        help.open = true;
       } else {
         show(connectionStatus, error.message + " Reconnect in update mode and try again.", true);
       }

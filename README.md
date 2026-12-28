@@ -47,3 +47,20 @@ The updater skips writing if the firmware already matches. After verification, i
 - **Update interrupted?** Reconnect in update mode and retry. If a DARP update fails during writing or verification, or the updater cannot identify its firmware, expand **Recover DARP** under Install firmware for manual recovery.
 
 [© 2026 Trilling](COPYRIGHT.md)
+
+## Browser checks
+
+The [Actions runs](https://github.com/dirkdebruin1/firmware-updater/actions/workflows/pages.yml) test the built updater in Chrome on Windows, macOS and Ubuntu. Open a run and download the chrome-Windows, chrome-macOS or chrome-Linux artifact for screenshots and WebM recordings. They are retained for 14 days.
+
+The tests use the published HEX files and a simulated USB chooser and bootloader. They exercise the updater and its embedded layout. They cannot verify USB enumeration, host drivers, physical flash or restart on hardware.
+
+To run locally with Chrome and Node 24, start in a clean checkout and run:
+
+```sh
+node --test tests/*.mjs
+node build-site.mjs
+cd tests/browser
+npm ci
+npx playwright install ffmpeg
+npx playwright test
+```

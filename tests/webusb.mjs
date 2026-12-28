@@ -1,3 +1,4 @@
+import { mockDevice } from "./support/device.mjs";
 // Run with node --test tests/webusb.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -82,71 +83,6 @@ test("full replacement erases nonblank pages and commits last", async () => {
 test("unlisted firmware is not labelled as the selected release", () => {
   assert.match(versionName({ ...target, releases: [] }, image.app), /Unknown version/);
 });
-
-function mockDevice(target, flash, size, corruptReadback) {
-  const erased = [], written = [];
-  let base, state = 2;
-  const restarts = [];
-  const device = {
-    ...target.usb, productName: target.product, open() {}, claimInterface() {},
-    configuration: { interfaces: [{ interfaceNumber: 0, alternate: {
-      alternateSetting: 0, interfaceName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,03*128Kg",
-      interfaceClass: 254, interfaceSubclass: 1, interfaceProtocol: 2
-    } }] },
-    controlTransferOut({ request, value }, data) {
-      if (request === 6) {
-        assert.ok([5, 9].includes(state));
-        state = 2;
-      } else {
-        assert.equal(request, 1);
-        assert.ok([2, 5].includes(state));
-        if (data.length === 0) {
-          assert.equal(value, 0);
-          assert.equal(base, 0);
-          if (target.protocol === "stm32f411-rom") assert.equal(state, 5);
-          state = 6;
-          return { status: "ok", bytesWritten: 0 };
-        }
-        state = 3;
-        if (value === 0) {
-          const offset = Buffer.from(data).readUInt32LE(1) - target.app;
-          if (data[0] === 0x21) base = offset;
-          else {
-            assert.equal(data[0], 0x41);
-            erased.push(offset);
-            const eraseSize = target.appLimit ? (offset < 65536 ? 16384 : 65536) : size;
-            assert.equal(offset % eraseSize, 0);
-            flash.fill(255, offset, offset + eraseSize);
-          }
-        } else {
-          const offset = base + (value - 2) * size;
-          assert.ok(flash.subarray(offset, offset + data.length).every(b => b === 255));
-          written.push(offset);
-          flash.set(data, offset);
-        }
-      }
-      return { status: "ok", bytesWritten: data.length };
-    },
-    controlTransferIn({ request, value }, length) {
-      const data = new Uint8Array(length);
-      if (request === 5) data[0] = state;
-      else if (request === 3) {
-        if (state === 6) restarts.push(base);
-        data[4] = ++state;
-      }
-      else {
-        assert.equal(request, 2);
-        assert.ok([2, 9].includes(state));
-        state = 9;
-        const offset = base + (value - 2) * size;
-        data.set(flash.subarray(offset, offset + length));
-        if (corruptReadback && written.length) data[0] ^= 1;
-      }
-      return { status: "ok", data: new DataView(data.buffer) };
-    }
-  };
-  return { device, erased, written, restarts };
-}
 
 const darp = modules.find(m => m.name === "DARP");
 const darpHex = readFileSync(new URL("../" + darp.releases[0].file, import.meta.url), "utf8");
