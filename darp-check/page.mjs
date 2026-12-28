@@ -1,4 +1,4 @@
-import { diagnose } from "./check.mjs";
+import { diagnose } from "./check.mjs?v=2";
 import { modules } from "../js/modules.mjs";
 
 const darp = modules.find(m => m.name === "DARP");

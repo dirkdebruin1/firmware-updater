@@ -7,7 +7,7 @@ import { parseUpdate } from "../js/image.mjs";
 
 const darp = modules.find(m => m.name === "DARP");
 const blank = () => new Uint8Array(131072).fill(255);
-function mock(first, second = first) {
+function mock(first, second = first, state = 2) {
   const alternate = { alternateSetting: 0, interfaceClass: 254, interfaceSubclass: 1, interfaceProtocol: 2,
     interfaceName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,03*128Kg" };
   let pass = 0, uploads = 0, aborts = 0;
@@ -18,9 +18,14 @@ function mock(first, second = first) {
     async close() { this.opened = false; },
     async claimInterface(n) { assert.equal(n, 0); },
     controlTransferOut({ request, value }, data) {
-      // Reject every transfer other than ABORT and the exact read pointer.
+      // Allow only status cleanup and the exact read pointer.
       assert.equal(value, 0);
-      if (request === 6) {
+      if (request === 4) {
+        assert.equal(state, 10);
+        assert.equal(data.length, 0);
+        state = 2;
+      } else if (request === 6) {
+        state = 2;
         assert.equal(data.length, 0);
         aborts++;
       } else {
@@ -32,7 +37,7 @@ function mock(first, second = first) {
     },
     controlTransferIn({ request, value }, length) {
       let bytes = new Uint8Array(length);
-      if (request === 5) bytes[0] = 2;
+      if (request === 5) bytes[0] = state;
       else if (request === 3) bytes[4] = 5;
       else {
         assert.equal(request, 2);
@@ -83,4 +88,27 @@ test("wrong product, unexpected layout and truncated reads stop safely", async (
   const short = mock(blank().subarray(0, 65536));
   await assert.rejects(diagnose(short), /Incomplete USB/);
   assert.equal(short.opened, false);
+});
+
+test("recover DFU error and idle transfer states before reading", async () => {
+  for (const state of [10, 5, 9]) {
+    const device = mock(blank(), undefined, state);
+    const result = await diagnose(device);
+    assert.ok(result.includes("Initial DFU state: " + state));
+    assert.deepEqual(device.stats(), [2,128,state === 10 ? 4 : 5,false]);
+  }
+});
+
+test("persistent error or an active operation stops before the read pointer", async () => {
+  for (const state of [0,1,3,4,6,7,8,10,255]) {
+    const device = mock(blank(), undefined, state);
+    const commands = [];
+    device.controlTransferOut = ({ request }) => {
+      commands.push(request);
+      return { status: "ok", bytesWritten: 0 };
+    };
+    await assert.rejects(diagnose(device), /not idle/);
+    assert.deepEqual(commands, state === 10 ? [4] : []);
+    assert.deepEqual(device.stats(), [0,0,0,false]);
+  }
 });

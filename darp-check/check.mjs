@@ -59,7 +59,7 @@ export async function report(first, second) {
   ].join("\n");
 }
 
-// Only request status, abort a transfer, set the volatile read pointer to the
+// Only check/clear status, abort a transfer, set the volatile read pointer to the
 // application base and upload blocks. No arbitrary OUT command or payload.
 async function readTwice(device, iface, progress) {
   const setup = (request, value = 0) => ({
@@ -74,8 +74,17 @@ async function readTwice(device, iface, progress) {
     const result = await device.controlTransferOut(setup(6), new Uint8Array());
     if (result.status !== "ok" || result.bytesWritten !== 0) throw Error("Could not end the transfer.");
   }
-  const [state] = await read(5, 1);
-  if (state !== 2) throw Error("Bootloader busy. Unplug USB and reconnect in update mode.");
+  const [initial] = await read(5, 1);
+  // STM32 AN3156: CLRSTATUS only clears the DFU error latch. Never
+  // interrupt an operation in progress or poll GETSTATUS to advance it.
+  if (initial === 10) {
+    const result = await device.controlTransferOut(setup(4), new Uint8Array());
+    if (result.status !== "ok" || result.bytesWritten !== 0) throw Error("Could not clear DFU error status.");
+  } else if (initial === 5 || initial === 9) {
+    await abort(); // Previous download/upload idle, no operation in progress.
+  }
+  const state = [10, 5, 9].includes(initial) ? (await read(5, 1))[0] : initial;
+  if (state !== 2) throw Error(`Bootloader not idle (DFU state ${state}). Unplug USB and reconnect in update mode.`);
   async function scan(pass) {
     // STM32 DfuSe SET_ADDRESS_POINTER 0x08000000, block 0.
     const pointer = Uint8Array.of(0x21, 0, 0, 0, 8);
@@ -100,7 +109,7 @@ async function readTwice(device, iface, progress) {
   }
   const first = await scan(1);
   const second = await scan(2);
-  return report(first, second);
+  return (await report(first, second)) + "\nInitial DFU state: " + initial;
 }
 
 export async function diagnose(device, progress = () => {}) {
