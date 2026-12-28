@@ -39,9 +39,9 @@
   #notes ul:has(> li:only-child) { padding-left: 0; list-style: none }
   #notes li + li { margin-top: 6px }
   #result #rack { border-top: 1px solid #bdded4; margin-top: 14px; padding-top: 12px }
-  #instructions { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
+  #instructions, #downgrade { margin-bottom: 6px; padding: 14px 16px; background: #fff7e6;
     border-left: 4px solid #d88b19; border-radius: 6px; color: #342a19; font-size: 15px }
-  #instructions h3 { margin: 0 0 8px; font-size: 16px }
+  #instructions h3, #downgrade h3 { margin: 0 0 8px; font-size: 16px }
   #instructions ol { margin: 0; padding-left: 1.4em }
   #instructions li { padding-left: 3px; overflow-wrap: anywhere }
   #instructions li + li { margin-top: 7px }
@@ -115,6 +115,11 @@
         <a target="_blank" rel="noopener"></a>
         <span hidden></span>
       </p>
+      <section id="downgrade" role="alert" hidden>
+        <h3>Downgrading firmware</h3>
+        Older firmware may not support all your current settings and presets.
+        Some data may become unavailable or be permanently lost if you save changes after downgrading.
+      </section>
       <button id="program" disabled>Install firmware</button>
       <progress hidden aria-label="Update progress"></progress>
       <output id="install-status"></output>
@@ -155,7 +160,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=10",
+    "./js/modules.mjs": "./js/modules.mjs?v=11",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
@@ -180,8 +185,12 @@
     get("#available-row").hidden = !latest;
     get("#available").textContent = latest?.version ?? "";
     const selected = session && image ? versionName(target, image.app) : null;
-    get("#comparison").textContent = selected
-      ? compareFirmware(target.releases ?? [], session.installed, selected) : "";
+    const comparison = selected
+      ? compareFirmware(target.releases ?? [], session.installed, selected) : null;
+    get("#comparison").textContent = comparison?.message ?? "";
+    get("#downgrade").hidden = !comparison?.downgrade;
+    if (comparison?.downgrade) button.setAttribute("aria-describedby", "downgrade");
+    else button.removeAttribute("aria-describedby");
     verifyOnly = Boolean(selected && selected === session.installed &&
       target.releases?.some(r => r.version === selected));
     button.textContent = verifyOnly ? "Verify and restart" : "Install firmware";

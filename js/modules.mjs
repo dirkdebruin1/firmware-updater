@@ -83,10 +83,12 @@ export function releaseLabel({ version, date }) {
 export function compareFirmware(releases, installed, selected) {
   const current = releases.findIndex(r => r.version === installed);
   const choice = releases.findIndex(r => r.version === selected);
-  if (choice < 0) return "Local file · Version unknown";
-  if (current < 0) return "Installed version unrecognized. Check the selected firmware before installing.";
-  if (choice === current) return current === 0 ? "Already up to date" : "Selected version already installed";
-  return choice < current ? "Update available" : "Older version selected";
+  let message;
+  if (choice < 0) message = "Local file · Version unknown";
+  else if (current < 0) message = "Installed version unrecognized. Check the selected firmware before installing.";
+  else if (choice === current) message = current === 0 ? "Already up to date" : "Selected version already installed";
+  else message = choice < current ? "Update available" : "Older version selected";
+  return { message, downgrade: current >= 0 && choice > current };
 }
 
 // Releases are newest first. Never point older firmware at a newer manual.

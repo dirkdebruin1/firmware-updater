@@ -28,14 +28,28 @@ test("dropdown labels include the calendar date without changing version identif
 
 const releases = [{ version: "v1.1" }, { version: "Build abc" }];
 test("comparison respects release order, including nonnumeric build labels", () => {
-  assert.equal(compareFirmware(releases, "v1.1", "v1.1"), "Already up to date");
-  assert.equal(compareFirmware(releases, "Build abc", "v1.1"), "Update available");
-  assert.equal(compareFirmware(releases, "v1.1", "Build abc"), "Older version selected");
-  assert.equal(compareFirmware(releases, "Build abc", "Build abc"), "Selected version already installed");
+  assert.equal(compareFirmware(releases, "v1.1", "v1.1").message, "Already up to date");
+  assert.equal(compareFirmware(releases, "Build abc", "v1.1").message, "Update available");
+  assert.equal(compareFirmware(releases, "v1.1", "Build abc").message, "Older version selected");
+  assert.equal(compareFirmware(releases, "Build abc", "Build abc").message, "Selected version already installed");
 });
 
 test("unknown builds and local files make no assumptions about version order", () => {
-  assert.match(compareFirmware(releases, "Unknown", "v1.1"), /unrecognized/);
-  assert.match(compareFirmware(releases, "v1.1", "Unknown"), /Local file/);
-  assert.match(compareFirmware([], "Unknown", "Unknown"), /Local file/);
+  assert.match(compareFirmware(releases, "Unknown", "v1.1").message, /unrecognized/);
+  assert.match(compareFirmware(releases, "v1.1", "Unknown").message, /Local file/);
+  assert.match(compareFirmware([], "Unknown", "Unknown").message, /Local file/);
+});
+
+test("only a known downgrade warns, even when both choices are older than the latest", () => {
+  const versions = [{ version: "v2" }, ...releases];
+  for (const [installed, selected, expected] of [
+    ["v2", "Build abc", true],
+    ["v1.1", "Build abc", true],
+    ["v1.1", "v1.1", false],
+    ["Build abc", "v2", false],
+    ["Unknown", "Build abc", false],
+    ["v2", "Unknown", false],
+  ]) {
+    assert.equal(compareFirmware(versions, installed, selected).downgrade, expected);
+  }
 });
