@@ -196,7 +196,7 @@
   const link = get("#connect"), installed = get("#current-version");
   const bar = get("progress"), help = get("#usb-help");
   const connectionStatus = get("#connect-status"), installStatus = get("#install-status");
-  let target, image, device, session, verifyOnly;
+  let target, image, device, session, verifyOnly, retriedTransfer;
   const blankRecovery = get("#blank-recovery");
   let record, programming = false, retry = false, recovering = false, originalSerial;
   const confirmation = get("#confirm-model"), restore = get("#restore");
@@ -454,7 +454,7 @@
       await record.lookup(originalSerial);
       session = await connect(traced(device, record.log, target.pageSize ?? 2048), target, modules, {
         store: target.name === "DARP" ? localStorage : undefined, log: record.log,
-        onRetry: () => { recovering = true; }
+        onRetry: () => { retriedTransfer = true; }
       });
       if (session.resume && firmware.value !== session.resume.file) {
         firmware.value = session.resume.file;
@@ -549,6 +549,7 @@
   button.onclick = async () => {
     if (!session || !image) return;
     let writeStarted = false;
+    retriedTransfer = false;
     programming = true;
     get("#report").hidden = true;
     const requested = versionName(target, image.app);
@@ -578,7 +579,7 @@
       get("#controls").hidden = true;
       get("#finished").hidden = false;
       get("#result").focus();
-      if (recovering) recovered();
+      if (recovering || retriedTransfer) recovered();
       else if (!restartAccepted) {
         record.failure(Error("Firmware verified, automatic restart unconfirmed"));
         showPrevious();

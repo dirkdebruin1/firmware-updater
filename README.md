@@ -35,7 +35,7 @@ If several devices appear as `STM32 BOOTLOADER`, disconnect the others before co
 ## Check or update
 
 1. Click **Connect** and choose your device. This only reads the installed firmware. If you just wanted to check the version, click **Disconnect**.
-2. Compare **Installed** with **Latest available**. Choose a firmware version and expand **What’s new?** to see its release notes.
+2. Compare **Installed** with **Latest available**. Choose a firmware version to see its release notes under **What’s new?**.
 3. Click **Install firmware**, or **Verify and restart** if the selected version is already installed. Keep USB connected until verification finishes.
 
 The updater skips writing if the firmware already matches. After verification, it asks the module to restart. Unplug USB and keep the rack switched off while reconnecting the power cable and reinstalling the module.
@@ -44,6 +44,8 @@ The updater skips writing if the firmware already matches. After verification, i
 
 - **No device listed?** Close the picker and expand **USB connection help**. Try another data cable and close other apps using the module.
 - **Unknown version?** Older builds may still work even if the updater doesn’t recognize them.
-- **Update interrupted?** Reconnect in update mode and retry. If a DARP update fails during writing or verification, or the updater cannot identify its firmware, expand **Recover DARP** under Install firmware for manual recovery.
+- **Update interrupted?** Keep the same browser and updater tab open. Reconnect the same module in update mode and click **Reconnect and check**. If the saved DARP update matches, click **Resume installation**. The updater checks the board and the saved firmware selection before continuing. Leave USB connected until verification finishes.
+- **Recovery failed?** Stop and send the full log to Trilling using Share or Download. If recovery worked, sharing the log is optional.
+- **Blank DARP?** The STM32 bootloader alone cannot identify the model. Only confirm DARP if you have checked the panel and connected just that module.
 
 [© 2026 Trilling](COPYRIGHT.md)
