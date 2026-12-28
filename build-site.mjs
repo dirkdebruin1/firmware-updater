@@ -18,6 +18,7 @@ const products = [
 
 // Keep the original archive URLs valid even after newer editions appear.
 const previousURLs = {
+  "darp-Build 69fefc7.pdf": "manuals/darp/Trilling DARP Manual 2026-12-28.pdf",
   "manuals/4051/2026-12-28.pdf": "manuals/4051/Trilling 4051 Manual 2026-12-28.pdf",
   "manuals/darp/2026-12-28.pdf": "manuals/darp/Trilling DARP Manual 2026-12-28.pdf",
   "manuals/mc2vq/2026-12-28.pdf": "manuals/mc2vq/Trilling MC2VQ Manual 2026-12-28.pdf",

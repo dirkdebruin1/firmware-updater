@@ -44,7 +44,7 @@ export const modules = [{
       sha256: "9eaa3763f81499ac1b5d925a7b148fdd6abf8b5521af5034b1bdd8c67a63ee70",
     },
     {
-      version: "Build 69fefc7", date: "2026-09-02",
+      version: "v0.1.1", date: "2026-09-02",
       manual: "manuals/darp/Trilling DARP Manual 2026-12-28.pdf",
       bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
       notes: [
