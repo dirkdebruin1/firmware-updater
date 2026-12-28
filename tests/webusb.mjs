@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { modules } from "../js/modules.mjs";
 import { parseUpdate, versionName } from "../js/image.mjs";
-import { connect, ModuleMismatchError, UnidentifiedFirmwareError } from "../js/dfu.mjs";
+import { connect, BlankApplicationError, ModuleMismatchError, UnidentifiedFirmwareError } from "../js/dfu.mjs";
 
 const target = modules.find(m => m.name === "Resolve");
 const hex = new URL("../" + target.releases[0].file, import.meta.url);
@@ -209,7 +209,11 @@ test("DARP rejects unrelated hardware and checks identity again before erase", a
 test("DARP recovery distinguishes blank firmware from a wrong device or layout", async () => {
   const { device, flash } = darpDevice();
   flash.fill(255);
-  await assert.rejects(connect(device, darp), UnidentifiedFirmwareError);
+  await assert.rejects(connect(device, darp), BlankApplicationError);
+  flash[131071] = 0;
+  await assert.rejects(connect(device, darp), error =>
+    error instanceof UnidentifiedFirmwareError && !(error instanceof BlankApplicationError));
+  flash.fill(255);
   const mismatch = error => error instanceof ModuleMismatchError && !(error instanceof UnidentifiedFirmwareError);
   await assert.rejects(connect({ ...device, productName: target.product }, darp), mismatch);
   device.configuration.interfaces[0].alternate.interfaceName = "Unexpected flash";
@@ -369,4 +373,19 @@ test("Verify and restart never writes if the device changes after connection", a
     await assert.rejects(session.program(data, () => {}, { verifyOnly: true }), /No firmware was written/);
     assert.deepEqual([mock.erased, mock.written, mock.restarts], [[], [], []]);
   }
+});
+
+test("DARP never offers blank recovery when the second read changes", async () => {
+  const { device, flash, written, erased } = darpDevice();
+  flash.fill(255);
+  let reads = 0;
+  const read = device.controlTransferIn;
+  device.controlTransferIn = (setup, length) => {
+    if (setup.request === 2 && ++reads === 65) flash[131071] = 0;
+    return read(setup, length);
+  };
+  await assert.rejects(connect(device, darp), /reads disagree/);
+  assert.equal(reads, 128);
+  assert.deepEqual(written, []);
+  assert.deepEqual(erased, []);
 });

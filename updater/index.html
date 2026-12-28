@@ -27,6 +27,7 @@
   #again { margin: 16px 0 0 }
   .complete h2 { margin-bottom: 6px }
   #installed { font-size: 15px; overflow-wrap: anywhere }
+  #blank-recovery { color: #08695b; font-weight: 650; text-underline-offset: 3px }
   #installed div:not([hidden]):not(:empty) { display: flex; justify-content: space-between; gap: 12px }
   #installed strong { text-align: right }
   #comparison:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid #bdded4; font-weight: 600 }
@@ -97,6 +98,7 @@
       </div>
       <button id="connect" disabled>Connect</button>
       <output id="connect-status"></output>
+      <a id="blank-recovery" href="./darp-recovery/" target="_blank" rel="noopener" hidden>Open DARP recovery in a new tab ↗</a>
       <details id="usb-help" hidden>
         <summary>USB connection help</summary>
         <div id="help"></div>
@@ -161,7 +163,7 @@
 {
   "imports": {
     "./js/modules.mjs": "./js/modules.mjs?v=12",
-    "./js/dfu.mjs": "./js/dfu.mjs?v=2"
+    "./js/dfu.mjs": "./js/dfu.mjs?v=3"
   }
 }
 </script>
@@ -169,7 +171,7 @@
   import { modules, usbFilters, compareFirmware, releaseLabel, manualFor } from "./js/modules.mjs";
   import { imageCapacity, parseUpdate, versionName } from "./js/image.mjs";
   import { compatibilityMessage, usbBlockedByPolicy, usbHelp } from "./js/help.mjs";
-  import { connect, ModuleMismatchError, UnidentifiedFirmwareError, UsbAccessError } from "./js/dfu.mjs";
+  import { connect, ModuleMismatchError, UnidentifiedFirmwareError, BlankApplicationError, UsbAccessError } from "./js/dfu.mjs";
 
   const get = selector => document.querySelector(selector);
   const menu = get("#module"), firmware = get("#firmware");
@@ -180,6 +182,16 @@
   let target, image, device, session, verifyOnly;
   const recovery = get("#recovery");
   let recoveryNeeded = false;
+  const blankRecovery = get("#blank-recovery");
+  function showMismatch(error) {
+    if (error instanceof BlankApplicationError) {
+      recoveryNeeded = false;
+      blankRecovery.hidden = false;
+      show(connectionStatus, "Two checks found no firmware. USB cannot identify a blank module. If the front panel says DARP, use recovery to install DARP v0.2.0.");
+    } else {
+      show(connectionStatus, error.message, true);
+    }
+  }
   function refreshComparison() {
     const latest = target?.releases?.[0];
     get("#available-row").hidden = !latest;
@@ -218,6 +230,7 @@
   }
   for (const module of modules) menu.add(new Option(module.name, module.name));
   function reset() {
+    blankRecovery.hidden = true;
     recoveryNeeded = false;
     target = modules.find(module => module.name === menu.value);
     get("#instructions").hidden = get("#install-step").hidden = !target;
@@ -337,6 +350,7 @@
   });
 
   link.onclick = async () => {
+    blankRecovery.hidden = true;
     busy(true);
     recoveryNeeded = false;
     bar.hidden = help.hidden = true;
@@ -355,7 +369,7 @@
     } catch (error) {
       recoveryNeeded = error instanceof UnidentifiedFirmwareError;
       if (error instanceof ModuleMismatchError) {
-        show(connectionStatus, error.message, true);
+        showMismatch(error);
       } else if (!device || error instanceof UsbAccessError) {
         const cancelled = !device && error.name === "NotFoundError";
         const blocked = !device && ["SecurityError", "NotAllowedError"].includes(error.name);
@@ -409,7 +423,7 @@
         ["NetworkError", "NotFoundError", "InvalidStateError", "SecurityError", "NotAllowedError"].includes(error.name);
       show(installStatus, "");
       if (error instanceof ModuleMismatchError) {
-        show(connectionStatus, error.message, true);
+        showMismatch(error);
       } else {
         show(usbError ? connectionStatus : installStatus,
           error.message + " Reconnect in update mode and try again.", true);

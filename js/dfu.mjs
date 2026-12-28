@@ -14,6 +14,7 @@ export class ModuleMismatchError extends Error {
 }
 
 export class UnidentifiedFirmwareError extends ModuleMismatchError {}
+export class BlankApplicationError extends UnidentifiedFirmwareError {}
 
 function requireMatch(selected, matches, reason) {
   if (matches.length > 1) throw new ModuleMismatchError(selected, null, "More than one module matches this device.");
@@ -257,7 +258,7 @@ async function readFlashName(device, interfaceNumber) {
 
 async function connectF411(target, candidates, { command, send, read, download }) {
   const blockSize = 2048;
-  // Read once using the detected bootloader layout, independent of the menu.
+  // Read using the detected bootloader layout, independent of the menu.
   const { app: base, appLimit } = candidates[0];
   const capacity = appLimit - base;
   const sectors = [0, 16384, 32768, 49152, 65536];
@@ -274,6 +275,13 @@ async function connectF411(target, candidates, { command, send, read, download }
   }
 
   async function identify(flash) {
+    // Blank flash cannot identify a model. Only offer the separate, guarded
+    // recovery flow after two full reads. Never create an install session.
+    if (target.name === "DARP" && candidates.includes(target) && flash.every(b => b === 255)) {
+      if (!(await inspect()).every(b => b === 255))
+        throw new UsbAccessError("Firmware reads disagree. Reconnect in update mode and try again.");
+      throw new BlankApplicationError(target, null, "The application area is blank.");
+    }
     const words = new DataView(flash.buffer, flash.byteOffset, flash.byteLength);
     const reset = words.getUint32(4, true);
     const text = new TextDecoder().decode(flash);
