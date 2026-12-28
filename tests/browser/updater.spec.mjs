@@ -15,21 +15,34 @@ const embed = `<iframe src="${origin}/updater/?embed=1" allow="usb ${origin}"
   </script>`;
 const fixture = new URL("../support/device.mjs", import.meta.url);
 
-async function open(page, name, scenario = "normal", embedded = true) {
+async function serveFixtures(page) {
   // Use two HTTPS origins with the built site, without contacting the live shop.
-  await page.context().route(origin + "/**", route => {
+  await page.context().route(origin + "/**", (route) => {
     const { pathname } = new URL(route.request().url());
     const file = pathname.endsWith("/") ? pathname + "index.html" : pathname;
-    if (!/^\/(updater|js|images|firmware|darp-recovery|darp-check)\//.test(file)) return route.abort();
-    return route.fulfill({ path: fileURLToPath(new URL("../../_site" + file, import.meta.url)),
-      ...(file.endsWith(".mjs") ? { contentType: "text/javascript" } : {}) });
+    if (!/^\/(updater|js|images|firmware|darp-recovery|darp-check)\//.test(file))
+      return route.abort();
+    return route.fulfill({
+      path: fileURLToPath(new URL("../../_site" + file, import.meta.url)),
+      ...(file.endsWith(".mjs") ? { contentType: "text/javascript" } : {}),
+    });
   });
-  await page.context().route(origin + "/device.mjs", route => route.fulfill({
-    contentType: "text/javascript", body: readFileSync(fixture, "utf8")
-  }));
-  await page.route(store, route => route.fulfill({
-    contentType: "text/html", body: '<style>iframe{margin:auto}</style>' + embed
-  }));
+  await page.context().route(origin + "/device.mjs", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: readFileSync(fixture, "utf8"),
+    }),
+  );
+  await page.route(store, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<style>iframe{margin:auto}</style>" + embed,
+    }),
+  );
+}
+
+async function open(page, name, scenario = "normal", embedded = true) {
+  await serveFixtures(page);
   await page.goto(embedded ? store : origin + "/updater/");
   const ui = embedded ? page.frameLocator("iframe") : page;
   await expect(ui.locator("#module")).toBeVisible();
@@ -37,50 +50,64 @@ async function open(page, name, scenario = "normal", embedded = true) {
   await expect(ui.locator("#connect")).toBeEnabled();
   // Keep the browser's real WebUSB availability and permissions-policy checks.
   // Substitute only the chooser and USB device. Use the actual packaged HEX.
-  await ui.locator("body").evaluate(async (_, { name, scenario }) => {
-    const { modules } = await import("/js/modules.mjs");
-    const { parseUpdate } = await import("/js/image.mjs");
-    const { mockDevice } = await import("/device.mjs");
-    const target = modules.find(m => m.name === name);
-    const old = target.releases.at(-1);
-    const image = parseUpdate(await (await fetch("/" + old.file)).text(), target);
-    const flash = new Uint8Array(target.appLimit ? 512 * 1024 : target.manifest - target.app + target.pageSize).fill(255);
-    flash.set(image.app);
-    if (image.manifest) flash.set(image.manifest, target.manifest - target.app);
-    if (scenario === "blank") flash.fill(255);
-    let attempt = 0;
-    navigator.usb.requestDevice = async ({ filters }) => {
-      attempt++;
-      // A fresh bootloader session after reset retains the programmed flash.
-      const sim = window.sim = mockDevice(target, flash, target.pageSize || 2048);
-      const device = sim.device;
-      device.serialNumber = scenario === "swapped" && attempt > 1 ? "DIFFERENT" : "SIMULATED-ONLY";
-      if (scenario === "transient") {
-        const send = device.controlTransferOut;
-        device.controlTransferOut = (setup, data) => {
-          if (setup.request === 1 && setup.value === 2) {
-            device.controlTransferOut = send;
-            throw new DOMException("Temporary error", "NetworkError");
-          }
-          return send(setup, data);
-        };
-      }
-      if (scenario === "interrupted" || (["retry", "swapped"].includes(scenario) && attempt === 1)) {
-        const send = device.controlTransferOut;
-        device.controlTransferOut = (setup, data) => {
-          if (setup.request === 1 && setup.value === 2)
-            throw new DOMException("Device disconnected", "NetworkError");
-          return send(setup, data);
-        };
-      }
-      if (name === "DARP") device.productName = "STM32  BOOTLOADER";
-      if (scenario === "denied") device.open = () => { throw new DOMException("Access denied", "SecurityError"); };
-      if (!filters.some(f => f.vendorId === device.vendorId && f.productId === device.productId))
-        throw Error("Missing device filter");
-      if (scenario === "empty") throw new DOMException("No device selected", "NotFoundError");
-      return device;
-    };
-  }, { name, scenario });
+  await ui.locator("body").evaluate(
+    async (_, { name, scenario }) => {
+      const { modules } = await import("/js/modules.mjs");
+      const { parseUpdate } = await import("/js/image.mjs");
+      const { mockDevice } = await import("/device.mjs");
+      const target = modules.find((m) => m.name === name);
+      const old = target.releases.at(-1);
+      const image = parseUpdate(await (await fetch("/" + old.file)).text(), target);
+      const flash = new Uint8Array(
+        target.appLimit ? 512 * 1024 : target.manifest - target.app + target.pageSize,
+      ).fill(255);
+      flash.set(image.app);
+      if (image.manifest) flash.set(image.manifest, target.manifest - target.app);
+      if (scenario === "blank") flash.fill(255);
+      let attempt = 0;
+      navigator.usb.requestDevice = async ({ filters }) => {
+        attempt++;
+        // A fresh bootloader session after reset retains the programmed flash.
+        const sim = (window.sim = mockDevice(target, flash, target.pageSize || 2048));
+        const device = sim.device;
+        device.serialNumber =
+          scenario === "swapped" && attempt > 1 ? "DIFFERENT" : "SIMULATED-ONLY";
+        if (scenario === "transient") {
+          const send = device.controlTransferOut;
+          device.controlTransferOut = (setup, data) => {
+            if (setup.request === 1 && setup.value === 2) {
+              device.controlTransferOut = send;
+              throw new DOMException("Temporary error", "NetworkError");
+            }
+            return send(setup, data);
+          };
+        }
+        if (
+          scenario === "interrupted" ||
+          (["retry", "swapped"].includes(scenario) && attempt === 1)
+        ) {
+          const send = device.controlTransferOut;
+          device.controlTransferOut = (setup, data) => {
+            if (setup.request === 1 && setup.value === 2)
+              throw new DOMException("Device disconnected", "NetworkError");
+            return send(setup, data);
+          };
+        }
+        if (name === "DARP") device.productName = "STM32  BOOTLOADER";
+        if (scenario === "denied")
+          device.open = () => {
+            throw new DOMException("Access denied", "SecurityError");
+          };
+        if (
+          !filters.some((f) => f.vendorId === device.vendorId && f.productId === device.productId)
+        )
+          throw Error("Missing device filter");
+        if (scenario === "empty") throw new DOMException("No device selected", "NotFoundError");
+        return device;
+      };
+    },
+    { name, scenario },
+  );
   return ui;
 }
 
@@ -89,18 +116,22 @@ async function shot(page, info, label) {
   await page.screenshot({ path: info.outputPath(label + ".png"), fullPage: true });
 }
 
-for (const model of modules.filter(m => ["DARP", "Resolve"].includes(m.name))) {
+for (const model of modules.filter((m) => ["DARP", "Resolve"].includes(m.name))) {
   test(model.name + " embedded upgrade, verification and downgrade", async ({ page }, info) => {
     const ui = await open(page, model.name);
-    const [latest] = model.releases, old = model.releases.at(-1);
-    const connect = ui.locator("#connect"), install = ui.locator("#program");
+    const [latest] = model.releases,
+      old = model.releases.at(-1);
+    const connect = ui.locator("#connect"),
+      install = ui.locator("#program");
     const warning = ui.locator("#downgrade");
     await connect.click();
     await expect(ui.locator("#current-version")).toHaveText(old.version);
     await expect(warning).toBeHidden();
     await shot(page, info, "01-connected");
     await install.click();
-    await expect(ui.locator("#verified")).toContainText(latest.version + " — Installed and verified.");
+    await expect(ui.locator("#verified")).toContainText(
+      latest.version + " — Installed and verified.",
+    );
     await shot(page, info, "02-installed");
     await ui.locator("#again").click();
     await ui.locator("#module").selectOption(model.name);
@@ -140,13 +171,17 @@ for (const scenario of ["empty", "denied", "blank"]) {
       await expect(ui.locator("#restore")).toBeDisabled();
       await ui.locator("#confirm-model").fill("DARP");
       await ui.locator("#restore").click();
-      await expect(ui.locator("#verified")).toContainText("Installed and verified", { timeout: 15000 });
+      await expect(ui.locator("#verified")).toContainText("Installed and verified", {
+        timeout: 15000,
+      });
       expect(await page.evaluate(() => sim.erased.length)).toBe(0);
       await expect(ui.locator("#report")).toContainText("Recovery worked");
       await shot(page, info, "recovery-verified");
     } else {
       await expect(ui.locator("#help")).toBeVisible();
-      await expect(ui.locator("#help")).toContainText({ win32: "WinUSB.sys", linux: "lsusb", darwin: "System Information" }[process.platform]);
+      await expect(ui.locator("#help")).toContainText(
+        { win32: "WinUSB.sys", linux: "lsusb", darwin: "System Information" }[process.platform],
+      );
     }
   });
 }
@@ -160,7 +195,7 @@ for (const name of ["DARP", "Resolve"]) {
     await expect(ui.locator("#report")).toBeHidden();
     await shot(page, info, "retry");
     await ui.locator("#connect").click();
-    await expect(ui.locator("#restore, #program").filter({visible:true})).toHaveCount(1);
+    await expect(ui.locator("#restore, #program").filter({ visible: true })).toHaveCount(1);
     if (name === "DARP") {
       await expect(ui.locator("#program")).toHaveText("Resume installation");
       await expect(ui.locator("#firmware")).toBeDisabled();
@@ -171,7 +206,9 @@ for (const name of ["DARP", "Resolve"]) {
     await expect(ui.locator("#install-step")).toBeHidden();
     await expect(ui.locator("#setup")).toBeHidden();
     await expect(ui.locator("#report")).toContainText("send the full log");
-    expect(await ui.locator("main").innerText()).not.toMatch(/retry|try again|reconnect|recover DARP/i);
+    expect(await ui.locator("main").innerText()).not.toMatch(
+      /retry|try again|reconnect|recover DARP/i,
+    );
     await expect(ui.locator("#program")).toBeDisabled();
     await shot(page, info, "interrupted");
     async function download(selector) {
@@ -200,7 +237,7 @@ test("Resolve with blank application offers reinstall", async ({ page }, info) =
   await expect(ui.locator("#verified")).toContainText("Installed and verified");
 });
 
-for (const name of ["DARP","Resolve"]) {
+for (const name of ["DARP", "Resolve"]) {
   test(name + " successful recovery offers the combined log", async ({ page }, info) => {
     const ui = await open(page, name, "retry");
     await ui.locator("#connect").click();
@@ -212,7 +249,9 @@ for (const name of ["DARP","Resolve"]) {
       await expect(ui.locator("#firmware")).toBeDisabled();
     }
     await ui.locator("#program").click();
-    await expect(ui.locator("#finished #report")).toContainText("Recovery worked", {timeout:15000});
+    await expect(ui.locator("#finished #report")).toContainText("Recovery worked", {
+      timeout: 15000,
+    });
     const file = page.waitForEvent("download");
     await ui.locator("#report a").click();
     const text = readFileSync(await (await file).path(), "utf8");
@@ -221,7 +260,7 @@ for (const name of ["DARP","Resolve"]) {
   });
 }
 
-test("reconnect refuses a different serial without touching flash", async ({page}) => {
+test("reconnect refuses a different serial without touching flash", async ({ page }) => {
   const ui = await open(page, "DARP", "swapped", false);
   await ui.locator("#connect").click();
   await ui.locator("#program").click();
@@ -231,10 +270,29 @@ test("reconnect refuses a different serial without touching flash", async ({page
   expect(await page.evaluate(() => sim.erased.length + sim.written.length)).toBe(0);
 });
 
-test("DARP offers the log after an automatic retry", async ({page}) => {
+test("DARP offers the log after an automatic retry", async ({ page }) => {
   const ui = await open(page, "DARP", "transient");
   await ui.locator("#connect").click();
   await ui.locator("#program").click();
   await expect(ui.locator("#finished #report")).toContainText("Recovery worked");
   await expect(ui.locator("#verified")).toContainText("Installed and verified");
+});
+
+test("standalone DARP recovery verifies a blank board without erasing", async ({ page }) => {
+  await serveFixtures(page);
+  await page.goto(origin + "/darp-recovery/");
+  await expect(page.locator("#run")).toBeEnabled();
+  await page.evaluate(async () => {
+    const { darp } = await import("/js/recovery-release.mjs");
+    const { mockDevice } = await import("/device.mjs");
+    window.sim = mockDevice(darp, new Uint8Array(512 * 1024).fill(255), 2048);
+    navigator.usb.requestDevice = async () => window.sim.device;
+  });
+  await page.locator("#run").click();
+  await expect(page.locator("#confirm")).toBeVisible();
+  await expect(page.locator("#restore")).toBeDisabled();
+  await page.locator("#name").fill("DARP");
+  await page.locator("#restore").click();
+  await expect(page.locator("#status")).toContainText("DARP v0.2.0 verified");
+  expect(await page.evaluate(() => window.sim.erased)).toEqual([]);
 });

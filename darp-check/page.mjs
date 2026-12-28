@@ -1,10 +1,13 @@
 import { diagnose } from "./check.mjs?v=2";
 import { modules } from "../js/modules.mjs";
 
-const darp = modules.find(m => m.name === "DARP");
-const get = id => document.querySelector(id);
-const run = get("#run"), status = get("#status"), progress = get("progress");
-const report = get("pre"), copy = get("#copy");
+const darp = modules.find((m) => m.name === "DARP");
+const get = (id) => document.querySelector(id);
+const run = get("#run"),
+  status = get("#status"),
+  progress = get("progress");
+const report = get("pre"),
+  copy = get("#copy");
 if (navigator.usb && window.isSecureContext && window.top === window) {
   run.disabled = false;
   status.textContent = "";
@@ -31,9 +34,12 @@ run.onclick = async () => {
     get("#results").hidden = false;
   } catch (error) {
     status.className = "error";
-    status.textContent = !device && error.name === "NotFoundError"
-      ? "No device selected. If the list was empty, check the USB data cable and repeat the BOOT0 steps."
-      : "Check stopped. No firmware was written. " + error.message + " Send Trilling a screenshot of this message.";
+    status.textContent =
+      !device && error.name === "NotFoundError"
+        ? "No device selected. If the list was empty, check the USB data cable and repeat the BOOT0 steps."
+        : "Check stopped. No firmware was written. " +
+          error.message +
+          " Send Trilling a screenshot of this message.";
     run.disabled = false;
   } finally {
     progress.hidden = true;

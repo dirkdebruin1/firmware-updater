@@ -32,7 +32,7 @@ a{color:#08695b;font-weight:600;display:inline-block;margin-right:12px}
 <main>
 <header><img src="../images/trilling%20small.svg#svgView(viewBox(96.32,89,17.36,10.07))" width="56" height="33" alt="Trilling"><span>Support</span></header>
 <h1>DARP recovery</h1>
-<p>Use only if the updater or Trilling confirmed that your DARP application area is blank. This tool restores v0.2.0 without erasing flash.</p>
+<p>Use only if the updater or Trilling confirmed that your DARP application area is blank. This tool restores <span data-version></span> without erasing flash.</p>
 <div id="setup">
 <ol>
 <li>Switch off the rack. Disconnect rack power and all patch cables from DARP. Unplug USB, close other updater tabs and disconnect all other STM32 devices.</li>
@@ -47,7 +47,7 @@ a{color:#08695b;font-weight:600;display:inline-block;margin-right:12px}
 <p>A blank chip cannot identify the module. Installing DARP firmware on another module could stop it working.</p>
 <label for="name">Check the front panel. If it says <strong>DARP</strong>, type DARP below.</label>
 <input id="name" autocomplete="off" spellcheck="false">
-<button id="restore" disabled>Restore DARP v0.2.0</button>
+<button id="restore" disabled>Restore DARP <span data-version></span></button>
 </section>
 <footer>
 <p id="privacy">The USB log stays in this browser. If recovery stops, download the log and send it to Trilling. Nothing is uploaded automatically.</p>
@@ -55,5 +55,5 @@ a{color:#08695b;font-weight:600;display:inline-block;margin-right:12px}
 <a hidden id="old" download="DARP-previous.txt">Previous log</a>
 </footer>
 </main>
-<script type="module" src="page.mjs"></script>
+<script type="module" src="page.mjs?v=2"></script>
 </html>

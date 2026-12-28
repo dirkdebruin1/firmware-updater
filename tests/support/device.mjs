@@ -7,15 +7,30 @@ function equal(actual, expected) {
 }
 
 export function mockDevice(target, flash, size, corruptReadback) {
-  const erased = [], written = [];
-  let base, state = 2;
+  const erased = [],
+    written = [];
+  let base,
+    state = 2;
   const restarts = [];
   const device = {
-    ...target.usb, productName: target.product, open() {}, claimInterface() {},
-    configuration: { interfaces: [{ interfaceNumber: 0, alternate: {
-      alternateSetting: 0, interfaceName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,03*128Kg",
-      interfaceClass: 254, interfaceSubclass: 1, interfaceProtocol: 2
-    } }] },
+    ...target.usb,
+    productName: target.product,
+    open() {},
+    claimInterface() {},
+    configuration: {
+      interfaces: [
+        {
+          interfaceNumber: 0,
+          alternate: {
+            alternateSetting: 0,
+            interfaceName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,03*128Kg",
+            interfaceClass: 254,
+            interfaceSubclass: 1,
+            interfaceProtocol: 2,
+          },
+        },
+      ],
+    },
     controlTransferOut({ request, value }, data) {
       if (request === 6) {
         check([5, 9].includes(state));
@@ -32,7 +47,9 @@ export function mockDevice(target, flash, size, corruptReadback) {
         }
         state = 3;
         if (value === 0) {
-          const offset = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(1, true) - target.app;
+          const offset =
+            new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(1, true) -
+            target.app;
           if (data[0] === 0x21) base = offset;
           else {
             equal(data[0], 0x41);
@@ -43,7 +60,7 @@ export function mockDevice(target, flash, size, corruptReadback) {
           }
         } else {
           const offset = base + (value - 2) * size;
-          check(flash.subarray(offset, offset + data.length).every(b => b === 255));
+          check(flash.subarray(offset, offset + data.length).every((b) => b === 255));
           written.push(offset);
           flash.set(data, offset);
         }
@@ -56,8 +73,7 @@ export function mockDevice(target, flash, size, corruptReadback) {
       else if (request === 3) {
         if (state === 6) restarts.push(base);
         data[4] = ++state;
-      }
-      else {
+      } else {
         equal(request, 2);
         check([2, 9].includes(state));
         state = 9;
@@ -66,7 +82,7 @@ export function mockDevice(target, flash, size, corruptReadback) {
         if (corruptReadback && written.length) data[0] ^= 1;
       }
       return { status: "ok", data: new DataView(data.buffer) };
-    }
+    },
   };
   return { device, erased, written, restarts };
 }

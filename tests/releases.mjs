@@ -9,7 +9,7 @@ test("every bundled release has notes and matches its firmware file", () => {
   for (const target of modules) {
     for (const release of target.releases ?? []) {
       assert.equal(new Date(release.date).toISOString().slice(0, 10), release.date, release.file);
-      assert.ok(release.notes?.length && release.notes.every(note => note.trim()), release.file);
+      assert.ok(release.notes?.length && release.notes.every((note) => note.trim()), release.file);
       const hex = readFileSync(new URL("../" + release.file, import.meta.url), "utf8");
       const { app } = parseUpdate(hex, target);
       assert.equal(versionName(target, app), release.version);
@@ -23,7 +23,10 @@ test("every bundled release has notes and matches its firmware file", () => {
 test("dropdown labels include the calendar date without changing version identifiers", () => {
   const release = { version: "Build abc", date: "2026-12-15" };
   assert.equal(releaseLabel("DARP", release), "DARP Build abc · 15 Dec 2026");
-  assert.equal(releaseLabel("Resolve", { ...release, version: "v0.1.1" }), "Resolve v0.1.1 · 15 Dec 2026");
+  assert.equal(
+    releaseLabel("Resolve", { ...release, version: "v0.1.1" }),
+    "Resolve v0.1.1 · 15 Dec 2026",
+  );
   assert.equal(release.version, "Build abc");
 });
 
@@ -32,7 +35,10 @@ test("comparison respects release order, including nonnumeric build labels", () 
   assert.equal(compareFirmware(releases, "v1.1", "v1.1").message, "Already up to date");
   assert.equal(compareFirmware(releases, "Build abc", "v1.1").message, "Update available");
   assert.equal(compareFirmware(releases, "v1.1", "Build abc").message, "Older version selected");
-  assert.equal(compareFirmware(releases, "Build abc", "Build abc").message, "Selected version already installed");
+  assert.equal(
+    compareFirmware(releases, "Build abc", "Build abc").message,
+    "Selected version already installed",
+  );
 });
 
 test("unknown builds and local files make no assumptions about version order", () => {

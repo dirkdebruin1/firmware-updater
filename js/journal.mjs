@@ -8,18 +8,30 @@ export function previousLog() {
   try {
     const saved = localStorage.getItem(active) || localStorage.getItem(interrupted);
     if (!saved) return localStorage.getItem(last);
-    try { return JSON.parse(saved).text; } catch { return saved; }
+    try {
+      return JSON.parse(saved).text;
+    } catch {
+      return saved;
+    }
+  } catch {
+    return null;
   }
-  catch { return null; }
 }
 
 export function journal(model, browser) {
-  let text = "", key, prior, started = false, verified = false, hadFailure = false;
+  let text = "",
+    key,
+    prior,
+    started = false,
+    verified = false,
+    hadFailure = false;
   function log(message) {
     text += new Date().toISOString() + " " + message + "\n";
     // A storage error after erasing must never interrupt programming.
     if (started && !verified) {
-      try { localStorage.setItem(active, JSON.stringify({ key, text })); } catch {}
+      try {
+        localStorage.setItem(active, JSON.stringify({ key, text }));
+      } catch {}
     }
   }
   log("Trilling updater 1 · " + model + " · " + browser);
@@ -36,14 +48,19 @@ export function journal(model, browser) {
       key = prior = undefined;
       if (!serial?.trim()) return log("No USB serial supplied");
       const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(prefix + serial));
-      key = prefix + "device." + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
+      key =
+        prefix +
+        "device." +
+        Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
       try {
         const record = JSON.parse(localStorage.getItem(key));
         if (record?.model === model) prior = record;
       } catch {}
       if (prior?.state === "pending" && !hadFailure) {
         try {
-          const saved = JSON.parse(localStorage.getItem(active) || localStorage.getItem(interrupted));
+          const saved = JSON.parse(
+            localStorage.getItem(active) || localStorage.getItem(interrupted),
+          );
           if (saved?.key === key && typeof saved.text === "string") {
             text = saved.text + text;
             hadFailure = true;
@@ -54,13 +71,20 @@ export function journal(model, browser) {
     },
     history() {
       if (!prior) return "";
-      return "This browser previously saw the same USB serial on " + model +
-        (prior.state === "pending" ? " and has no confirmation that the update finished. " : ". ");
+      return (
+        "This browser previously saw the same USB serial on " +
+        model +
+        (prior.state === "pending" ? " and has no confirmation that the update finished. " : ". ")
+      );
     },
     identified(installed) {
       log("Identified " + model + " · " + installed);
       if (key && prior?.state !== "pending") {
-        try { save({ state:"identified", installed }); } catch { log("History unavailable"); }
+        try {
+          save({ state: "identified", installed });
+        } catch {
+          log("History unavailable");
+        }
       }
     },
     begin(installed, requested) {
@@ -68,10 +92,13 @@ export function journal(model, browser) {
       log("Before erase · " + installed + " → " + requested);
       try {
         localStorage.setItem(active, JSON.stringify({ key, text }));
-        if (localStorage.getItem(active) !== JSON.stringify({ key, text })) throw Error("Log verification failed");
-        save({ state:"pending", installed, requested });
+        if (localStorage.getItem(active) !== JSON.stringify({ key, text }))
+          throw Error("Log verification failed");
+        save({ state: "pending", installed, requested });
       } catch {
-        throw Error("Could not save the recovery record. No firmware was erased or written. Allow site storage and open the updater in a new tab.");
+        throw Error(
+          "Could not save the recovery record. No firmware was erased or written. Allow site storage and open the updater in a new tab.",
+        );
       }
       started = true;
       log("Recovery record verified");
@@ -80,23 +107,28 @@ export function journal(model, browser) {
       verified = true;
       log("Verified " + installed);
       try {
-        if (key) save({ state:"verified", installed });
+        if (key) save({ state: "verified", installed });
         if (started) localStorage.removeItem(active);
         if (prior?.state === "pending") localStorage.removeItem(interrupted);
-      } catch { log("Could not update local history after verification"); }
+      } catch {
+        log("Could not update local history after verification");
+      }
     },
     saveLog() {
-      try { localStorage.setItem(last, text); } catch {}
+      try {
+        localStorage.setItem(last, text);
+      } catch {}
     },
     failure(error) {
       hadFailure = true;
       log("STOP " + error.name + " " + error.message);
       try {
-        if (started || prior?.state === "pending") localStorage.setItem(interrupted, JSON.stringify({ key, text }));
+        if (started || prior?.state === "pending")
+          localStorage.setItem(interrupted, JSON.stringify({ key, text }));
         else localStorage.setItem(last, text);
         if (started) localStorage.removeItem(active);
       } catch {}
       started = false;
-    }
+    },
   };
 }

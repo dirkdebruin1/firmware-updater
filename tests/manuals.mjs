@@ -7,7 +7,8 @@ test("the closest earlier manual is used until a matching edition is registered"
   const earlier = { version: "v1", manual: "first.pdf" };
   const product = { releases: [latest, { version: "v2" }, earlier, { version: "Build abc" }] };
   assert.deepEqual(manualFor(product, latest), {
-    pdf: "first.pdf", version: "v1",
+    pdf: "first.pdf",
+    version: "v1",
     notice: "This manual does not yet cover the changes in firmware v3.",
   });
   assert.equal(manualFor(product, earlier).notice, "");
@@ -20,6 +21,8 @@ test("the closest earlier manual is used until a matching edition is registered"
 
 test("products without firmware show their PDF without a version warning", () => {
   assert.deepEqual(manualFor({ manual: "hardware.pdf" }), {
-    pdf: "hardware.pdf", version: undefined, notice: "",
+    pdf: "hardware.pdf",
+    version: undefined,
+    notice: "",
   });
 });

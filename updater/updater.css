@@ -1,0 +1,290 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: transparent;
+  color: #202524;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  width: min(94%, 520px);
+  margin: 8vh auto;
+  padding: clamp(20px, 5vw, 36px);
+  background: white;
+  border: 1px solid #d5dad6;
+  border-radius: 14px;
+}
+main.embedded {
+  margin-block: 0;
+}
+.framed main > h1 {
+  display: none;
+}
+h1 {
+  margin: 0 0 24px;
+  text-align: center;
+  font: bold 13px monospace;
+  letter-spacing: 0.1em;
+}
+h1 img {
+  display: block;
+  margin: 0 auto 10px;
+}
+p {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: #4a544f;
+}
+.step h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  background: #08695b;
+  color: white;
+  border-radius: 50%;
+  font-size: 14px;
+}
+#install-step {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #d5dad6;
+}
+#install-step.pending .badge {
+  background: #e2e7e4;
+  color: #59645f;
+}
+.complete {
+  background: #e9f7f1;
+  padding: 16px;
+  border-radius: 8px;
+  color: #124e42;
+}
+#result p {
+  color: inherit;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+#again {
+  margin: 16px 0 0;
+}
+.complete h2 {
+  margin-bottom: 6px;
+}
+#installed {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#blank-recovery {
+  margin-top: 12px;
+}
+#confirm-model {
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  margin: 8px 0;
+  border: 1px solid #87978f;
+  border-radius: 6px;
+}
+#finished #report {
+  background: #f0f5f3;
+}
+#installed div:not([hidden]):not(:empty) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+#installed strong {
+  text-align: right;
+}
+#comparison:not(:empty) {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #bdded4;
+  font-weight: 600;
+}
+#manual {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+#manual span:not([hidden]) {
+  display: block;
+  margin-top: 4px;
+}
+#manual a {
+  color: #08695b;
+  font-weight: 600;
+}
+#notes {
+  margin: 0 0 14px;
+  font-size: 15px;
+}
+#notes h3 {
+  margin: 0;
+  font-size: 16px;
+}
+#notes ul {
+  margin: 8px 0;
+  padding-left: 20px;
+  color: #4a544f;
+}
+#notes ul:has(> li:only-child) {
+  padding-left: 0;
+  list-style: none;
+}
+#notes li + li {
+  margin-top: 6px;
+}
+#result #rack {
+  border-top: 1px solid #bdded4;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+#instructions,
+#downgrade {
+  margin-bottom: 6px;
+  padding: 14px 16px;
+  background: #fff7e6;
+  border-left: 4px solid #d88b19;
+  border-radius: 6px;
+  color: #342a19;
+  font-size: 15px;
+}
+#instructions h3,
+#downgrade h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+#instructions ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+#instructions li {
+  padding-left: 3px;
+  overflow-wrap: anywhere;
+}
+#instructions li + li {
+  margin-top: 7px;
+}
+#instructions li::marker {
+  color: #855000;
+  font-weight: 700;
+}
+label {
+  font-size: 14px;
+  font-weight: 600;
+}
+select {
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}
+input[type="file"],
+button,
+select {
+  font: inherit;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #c8ceca;
+  border-radius: 7px;
+  margin: 8px 0 16px;
+}
+input::file-selector-button {
+  cursor: pointer;
+  margin-right: 12px;
+}
+button {
+  background: #08695b;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+}
+button:disabled {
+  background: #e2e7e4;
+  color: #59645f;
+  cursor: default;
+}
+#connect {
+  margin-bottom: 0;
+}
+.complete #connect {
+  width: auto;
+  margin: 6px 0 -6px;
+  padding: 6px 0;
+  background: transparent;
+  color: #075e51;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+.complete #connect:disabled {
+  color: #59645f;
+  text-decoration: none;
+}
+#connect-status:not(:empty) {
+  margin-top: 10px;
+}
+progress {
+  width: 100%;
+  accent-color: #08695b;
+}
+output:not([hidden]) {
+  display: block;
+  color: #08695b;
+  font-size: 15px;
+}
+details {
+  margin-top: 16px;
+  font-size: 14px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#help {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin-top: 10px;
+}
+.hold-control {
+  color: #b51c19;
+}
+.badge[hidden] {
+  display: none;
+}
+#report {
+  margin: 14px 0;
+  padding: 14px;
+  border-radius: 8px;
+  background: #fff5dc;
+}
+#report a,
+#previous a {
+  color: #075e51;
+  font-weight: 600;
+}
+#report button,
+#previous button {
+  width: auto;
+  margin: 4px 10px 4px 0;
+  padding: 8px 14px;
+}
+#report output,
+#previous output {
+  margin-top: 6px;
+}
+output.error {
+  color: #aa3223;
+}

@@ -14,7 +14,7 @@ test("iPhone and desktop-mode iPad get computer instructions", () => {
 });
 
 test("blocked embed is detected even if the USB API exists", () => {
-  const policy = { features: () => ["usb"], allowsFeature: feature => feature !== "usb" };
+  const policy = { features: () => ["usb"], allowsFeature: (feature) => feature !== "usb" };
   assert.match(compatibilityMessage({ usb: {} }, true, true, policy), /blocked.*new tab/);
   assert.equal(usbBlockedByPolicy({}, policy), true);
   assert.match(compatibilityMessage({}, true, true, policy), /blocked.*new tab/);

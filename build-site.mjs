@@ -2,7 +2,15 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "no
 import { modules, manualFor } from "./js/modules.mjs";
 
 mkdirSync("_site");
-for (const dir of ["updater", "darp-check", "darp-recovery", "js", "firmware", "images", "manuals"]) {
+for (const dir of [
+  "updater",
+  "darp-check",
+  "darp-recovery",
+  "js",
+  "firmware",
+  "images",
+  "manuals",
+]) {
   cpSync(dir, "_site/" + dir, { recursive: true });
 }
 
@@ -13,7 +21,12 @@ const products = [
   { name: "4051", manual: "manuals/4051/Trilling 4051 Manual 2026-12-28.pdf" },
   { name: "MC2VQ", manual: "manuals/mc2vq/Trilling MC2VQ Manual 2026-12-28.pdf" },
   { name: "Passaggio", manual: "manuals/passaggio/Trilling Passaggio Manual 2026-12-28.pdf" },
-  { name: "T=3ˣ·2ʸ", slug: "t3x2y", filename: "T3x2y", manual: "manuals/t3x2y/Trilling T3x2y Manual 2026-12-28.pdf" },
+  {
+    name: "T=3ˣ·2ʸ",
+    slug: "t3x2y",
+    filename: "T3x2y",
+    manual: "manuals/t3x2y/Trilling T3x2y Manual 2026-12-28.pdf",
+  },
 ];
 
 // Keep the original archive URLs valid even after newer editions appear.
@@ -24,7 +37,7 @@ const previousURLs = {
   "manuals/mc2vq/2026-12-28.pdf": "manuals/mc2vq/Trilling MC2VQ Manual 2026-12-28.pdf",
   "manuals/passaggio/2026-12-28.pdf": "manuals/passaggio/Trilling Passaggio Manual 2026-12-28.pdf",
   "manuals/resolve/Resolve-v0.1.1.pdf": "manuals/resolve/Trilling Resolve Manual v0.1.1.pdf",
-  "manuals/t3x2y/2026-12-28.pdf": "manuals/t3x2y/Trilling T3x2y Manual 2026-12-28.pdf"
+  "manuals/t3x2y/2026-12-28.pdf": "manuals/t3x2y/Trilling T3x2y Manual 2026-12-28.pdf",
 };
 for (const [url, source] of Object.entries(previousURLs)) {
   copyFileSync(source, "_site/" + url);
@@ -32,8 +45,14 @@ for (const [url, source] of Object.entries(previousURLs)) {
 
 const rows = [];
 products.sort((a, b) => a.name.localeCompare(b.name, "en"));
-for (const { name, slug = name.toLowerCase(), filename = name, releases = [], manual } of products) {
-  const editions = releases.filter(r => r.manual);
+for (const {
+  name,
+  slug = name.toLowerCase(),
+  filename = name,
+  releases = [],
+  manual,
+} of products) {
+  const editions = releases.filter((r) => r.manual);
   const { pdf, version, notice } = manualFor({ releases, manual }, releases[0]);
   if (!pdf) continue;
   for (const edition of editions) {
@@ -48,4 +67,7 @@ for (const { name, slug = name.toLowerCase(), filename = name, releases = [], ma
     <a href="${encodeURIComponent(download)}" target="_blank" rel="noopener" aria-label="View ${name} manual as PDF in a new tab">View PDF ↗</a></div>`);
   if (notice) rows.push(`<p>${notice}</p>`);
 }
-writeFileSync("_site/index.html", readFileSync("index.html", "utf8").replace("<!-- manuals -->", rows.join("\n")));
+writeFileSync(
+  "_site/index.html",
+  readFileSync("index.html", "utf8").replace("<!-- manuals -->", rows.join("\n")),
+);
