@@ -14,6 +14,9 @@ for (const dir of [
   cpSync(dir, "_site/" + dir, { recursive: true });
 }
 
+// Give support a fresh URL for the page and its relative recovery scripts.
+cpSync("darp-recovery", "_site/darp-recovery-v4", { recursive: true });
+
 // Keep manuals for hardware-only products out of the USB device selector.
 // Dated filenames identify archive snapshots, not firmware versions.
 const products = [

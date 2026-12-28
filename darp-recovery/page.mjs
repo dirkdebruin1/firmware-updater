@@ -1,12 +1,13 @@
 import { recovery, loadRecoveryImage } from "../js/recovery-release.mjs";
-import { prepare } from "./recover.mjs?v=2";
+import { prepare } from "./recover.mjs?v=5";
 
 const el = (id) => document.getElementById(id);
 for (const label of document.querySelectorAll("[data-version]"))
   label.textContent = recovery?.version ?? "";
 const bar = document.querySelector("progress");
 const key = "trilling.darp.recovery.1";
-let lines = "",
+let savedLength = 0,
+  lines = "",
   previous = "",
   selected,
   restore,
@@ -32,6 +33,11 @@ el("save").onclick = () => download("save", lines);
 function log(message) {
   if (el("save").hidden) download("save", "");
   lines += new Date().toISOString() + " " + message + "\n";
+  // Avoid rewriting a growing multi-minute trace for each individual packet.
+  // Keep the full trace in memory and flush immediately for milestones/errors.
+  const packet = message.startsWith("> ") || message.startsWith("< ");
+  if (packet && lines.length - savedLength < 8192) return;
+  savedLength = lines.length;
   try {
     localStorage.setItem(key, lines);
   } catch {
@@ -92,14 +98,17 @@ el("run").onclick = async () => {
       filters: [{ vendorId: 0x0483, productId: 0xdf11 }],
     });
     busy = true;
-    log("DARP recovery 1 · " + recovery.version + " · " + navigator.userAgent);
+    log("DARP recovery 4 · " + recovery.version + " · " + navigator.userAgent);
     el("setup").hidden = true;
     status("Checking the firmware file…");
-    restore = await prepare(selected, await loadRecoveryImage(), progress, log);
-    log("Blank check passed. Waiting for confirmation");
+    const plan = await prepare(selected, await loadRecoveryImage(), progress, log);
+    restore = plan.restore;
+    log("Waiting for confirmation");
     busy = false;
     bar.hidden = true;
-    status("Both reads confirmed a blank application area.");
+    status(plan.resumed
+      ? "Both reads match an interrupted DARP recovery. Only missing blocks will be written."
+      : "Both reads confirmed a blank application area.");
     el("confirm").hidden = false;
     el("name").value = "";
     el("name").focus();
@@ -124,7 +133,9 @@ el("restore").onclick = async () => {
     status(
       "DARP " +
         recovery.version +
-        " verified. Unplug USB, then reconnect USB without holding BOOT0. Check that the display starts. Unplug USB before reconnecting rack power with the rack switched off.",
+        " verified. Please click Download log and send the file to Trilling, even if everything works. " +
+        "Unplug USB, then reconnect USB without holding BOOT0. Check that the display starts. " +
+        "Unplug USB before reconnecting rack power with the rack switched off.",
     );
     finish();
   } catch (error) {

@@ -278,21 +278,52 @@ test("DARP offers the log after an automatic retry", async ({ page }) => {
   await expect(ui.locator("#verified")).toContainText("Installed and verified");
 });
 
-test("standalone DARP recovery verifies a blank board without erasing", async ({ page }) => {
-  await serveFixtures(page);
-  await page.goto(origin + "/darp-recovery/");
-  await expect(page.locator("#run")).toBeEnabled();
-  await page.evaluate(async () => {
-    const { darp } = await import("/js/recovery-release.mjs");
-    const { mockDevice } = await import("/device.mjs");
-    window.sim = mockDevice(darp, new Uint8Array(512 * 1024).fill(255), 2048);
-    navigator.usb.requestDevice = async () => window.sim.device;
+for (const scenario of ["blank", "partial", "fallback"])
+  test("standalone DARP recovery without erasing, " + scenario, async ({ page }) => {
+    await serveFixtures(page);
+    await page.goto(origin + "/darp-recovery/");
+    await expect(page.locator("#setup")).toContainText("even if recovery succeeds");
+    await expect(page.locator("#run")).toBeEnabled();
+    await page.evaluate(async (scenario) => {
+      const { darp, loadRecoveryImage } = await import("/js/recovery-release.mjs");
+      const { mockDevice } = await import("/device.mjs");
+      const flash = new Uint8Array(512 * 1024).fill(255);
+      window.sim = mockDevice(darp, flash, 2048);
+      if (scenario !== "blank") {
+        const { parseUpdate } = await import("/js/image.mjs");
+        const { app } = parseUpdate(await loadRecoveryImage(), darp);
+        const offset = scenario === "fallback" ? 1024 : 0x1e800;
+        flash.set(app.subarray(offset), offset);
+        if (scenario === "fallback") {
+          const { device } = window.sim;
+          device.open = () => { device.opened = true; };
+          device.close = () => { device.opened = false; };
+          const send = device.controlTransferOut;
+          device.controlTransferOut = (setup, bytes) => {
+            if (setup.request === 1 && setup.value === 2 && bytes.length > 128)
+              throw new DOMException("Test transfer failure", "NetworkError");
+            return send(setup, bytes);
+          };
+        }
+      }
+      navigator.usb.requestDevice = async () => window.sim.device;
+    }, scenario);
+    await page.locator("#run").click();
+    await expect(page.locator("#status")).toContainText(scenario === "blank" ? "blank" : "interrupted");
+    await expect(page.locator("#confirm")).toBeVisible();
+    await expect(page.locator("#restore")).toBeDisabled();
+    await page.locator("#name").fill("DARP");
+    await page.locator("#restore").click();
+    await expect(page.locator("#status")).toContainText("DARP v0.2.0 verified");
+    await expect(page.locator("#status")).toContainText("send the file to Trilling");
+    await expect(page.locator("#save")).toBeVisible();
+    await expect(page.locator("#save")).toHaveText("Download log");
+    if (scenario === "fallback") {
+      const log = await page.evaluate(() => localStorage.getItem("trilling.darp.recovery.1"));
+      expect(log).toContain("Resuming with 256-byte writes");
+      expect(log).toContain("Resuming with 128-byte writes");
+      expect(log).toContain("Complete installation verified twice");
+      expect(await page.evaluate(() => window.sim.written)).toEqual([896,768,640,512,384,256,128,0]);
+    }
+    expect(await page.evaluate(() => window.sim.erased)).toEqual([]);
   });
-  await page.locator("#run").click();
-  await expect(page.locator("#confirm")).toBeVisible();
-  await expect(page.locator("#restore")).toBeDisabled();
-  await page.locator("#name").fill("DARP");
-  await page.locator("#restore").click();
-  await expect(page.locator("#status")).toContainText("DARP v0.2.0 verified");
-  expect(await page.evaluate(() => window.sim.erased)).toEqual([]);
-});
