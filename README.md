@@ -1,10 +1,10 @@
 # Trilling Firmware Updater
 
-**[Open the updater](https://dirkdebruin1.github.io/firmware-updater/)** in Chrome or Edge on a computer to check or update the firmware on supported STM32-based Trilling modules. The browser loads the firmware for you.
+**[Open the updater](https://dirkdebruin1.github.io/firmware-updater/updater/)** in Chrome or Edge on a computer to check or update the firmware on supported STM32-based Trilling modules. The browser loads the firmware for you.
 
 ## Resolve manual
 
-[Latest published manual (PDF)](https://dirkdebruin1.github.io/firmware-updater/manuals/resolve/latest.pdf) · [v0.1.1 archive (PDF)](https://dirkdebruin1.github.io/firmware-updater/manuals/resolve/Resolve-v0.1.1.pdf)
+[Latest published manual (PDF)](https://dirkdebruin1.github.io/firmware-updater/resolve.pdf) · [v0.1.1 archive (PDF)](https://dirkdebruin1.github.io/firmware-updater/resolve-v0.1.1.pdf)
 
 The v0.1.1 edition predates the Rhythm Editor and other v0.2.0 features.
 
