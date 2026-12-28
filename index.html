@@ -29,6 +29,8 @@
   #installed div:not([hidden]):not(:empty) { display: flex; justify-content: space-between; gap: 12px }
   #installed strong { text-align: right }
   #comparison:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid #bdded4; font-weight: 600 }
+  #manual { margin: 0 0 14px; font-size: 14px }
+  #manual a { color: #08695b; font-weight: 600 }
   #notes { margin: -4px 0 10px }
   #notes summary { color: #08695b }
   #notes ul { margin: 8px 0; padding-left: 20px; color: #4a544f }
@@ -106,6 +108,10 @@
         <summary>What’s new?</summary>
         <ul id="changes"></ul>
       </details>
+      <p id="manual" hidden>
+        <a download target="_blank" rel="noopener"></a>
+        <span hidden>This edition predates the Rhythm Editor.</span>
+      </p>
       <button id="program" disabled>Install firmware</button>
       <progress hidden aria-label="Update progress"></progress>
       <output id="install-status"></output>
@@ -146,7 +152,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=4",
+    "./js/modules.mjs": "./js/modules.mjs?v=5",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
@@ -227,7 +233,17 @@
     return changeSource();
   }
   function changeSource() {
-    const notes = target.releases?.find(r => r.file === firmware.value)?.notes ?? [];
+    const release = target.releases?.find(r => r.file === firmware.value);
+    const notes = release?.notes ?? [];
+    const edition = release?.previousManual && !release.manual
+      ? target.releases.find(r => r.version === release.previousManual) : release;
+    get("#manual").hidden = !edition?.manual;
+    if (edition?.manual) {
+      const manual = get("#manual a");
+      manual.href = edition.manual;
+      manual.textContent = "Download " + target.name + " " + edition.version + " manual (PDF)";
+      get("#manual span").hidden = edition === release;
+    }
     get("#notes").hidden = !notes.length;
     get("#notes").open = false;
     get("#changes").replaceChildren(...notes.map(note => {

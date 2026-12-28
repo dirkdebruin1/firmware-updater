@@ -8,11 +8,13 @@ export const modules = [{
   releases: [
     {
       version: "v0.2.0", date: "2026-12-28",
+      previousManual: "v0.1.1",
       bytes: 105780, crc32: 0x22fafed6, file: "firmware/resolve-v0.2.0.hex",
       notes: ["Combine two clock divisions in the new Rhythm Editor, preview your rhythm live, sync resets to MIDI or CV, and choose which parts of a saved set to load."],
     },
     {
       version: "v0.1.1", date: "2026-12-15",
+      manual: "manuals/resolve/Resolve-v0.1.1.pdf",
       bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex",
       notes: [
         "Hold Shift + Grid and turn the encoder to set the grid length from 1 to 32 tiles. Shortening the grid keeps hidden notes.",

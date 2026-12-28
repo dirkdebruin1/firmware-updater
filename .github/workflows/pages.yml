@@ -29,7 +29,14 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           mkdir _site
-          cp -R index.html js firmware images _site/
+          cp -R index.html js firmware images manuals _site/
+          node --input-type=module <<'JS'
+          import { copyFileSync } from "node:fs";
+          import { modules } from "./js/modules.mjs";
+          const resolve = modules.find(m => m.name === "Resolve");
+          const latest = resolve.releases.find(r => r.manual);
+          copyFileSync(latest.manual, "_site/manuals/resolve/latest.pdf");
+          JS
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
