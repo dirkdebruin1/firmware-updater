@@ -2,6 +2,12 @@
 
 **[Open the updater](https://dirkdebruin1.github.io/firmware-updater/)** in Chrome or Edge on a computer to check or update the firmware on supported STM32-based Trilling modules. The browser loads the firmware for you.
 
+## Resolve manual
+
+[Latest published manual (PDF)](https://dirkdebruin1.github.io/firmware-updater/manuals/resolve/latest.pdf) · [v0.1.1 archive (PDF)](https://dirkdebruin1.github.io/firmware-updater/manuals/resolve/Resolve-v0.1.1.pdf)
+
+The v0.1.1 edition predates the Rhythm Editor and other v0.2.0 features.
+
 ## Connect your module
 
 **Switch off the rack** and unplug all patch cables from the module. Remove the module from the rack to reach the USB port on the back. **Disconnect the rack power cable before plugging in USB** and leave it disconnected throughout the update.
