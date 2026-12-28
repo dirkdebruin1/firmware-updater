@@ -1,5 +1,5 @@
 import { recovery, loadRecoveryImage } from "../js/recovery-release.mjs";
-import { prepare } from "./recover.mjs?v=5";
+import { prepareRecovery } from "./recover.mjs?v=6";
 
 const el = (id) => document.getElementById(id);
 for (const label of document.querySelectorAll("[data-version]"))
@@ -101,7 +101,7 @@ el("run").onclick = async () => {
     log("DARP recovery 4 · " + recovery.version + " · " + navigator.userAgent);
     el("setup").hidden = true;
     status("Checking the firmware file…");
-    const plan = await prepare(selected, await loadRecoveryImage(), progress, log);
+    const plan = await prepareRecovery(selected, await loadRecoveryImage(), progress, log);
     restore = plan.restore;
     log("Waiting for confirmation");
     busy = false;

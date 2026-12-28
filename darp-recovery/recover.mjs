@@ -92,7 +92,14 @@ function writer(device, iface) {
   };
 }
 
-export async function prepare(raw, hex, progress = () => {}, log = () => {}) {
+// The main updater and cached pages expect a callable for blank boards only.
+export async function prepare(raw, hex, progress, log) {
+  const plan = await prepareRecovery(raw, hex, progress, log);
+  if (plan.resumed) throw Error("The application area is not blank. Recovery is blocked.");
+  return plan.restore;
+}
+
+export async function prepareRecovery(raw, hex, progress = () => {}, log = () => {}) {
   const device = traced(raw, log);
   const { app } = parseUpdate(hex, darp);
   if (!recovery || app.length !== recovery.bytes || (await sha256(app)) !== recovery.sha256)

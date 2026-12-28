@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { modules } from "../js/modules.mjs";
 import { parseUpdate } from "../js/image.mjs";
-import { prepare } from "../darp-recovery/recover.mjs";
+import { prepare, prepareRecovery } from "../darp-recovery/recover.mjs";
 
 const darp = modules.find((m) => m.name === "DARP");
 const file = (version) =>
@@ -97,7 +97,7 @@ function mock(fault = "") {
 test("blank state 10, pinned image, confirmation, startup last, preserves upper flash", async () => {
   const { device, flash, writes } = mock();
   const logs = [];
-  const { restore } = await prepare(device, hex, undefined, (s) => logs.push(s));
+  const { restore } = await prepareRecovery(device, hex, undefined, (s) => logs.push(s));
   await assert.rejects(restore("Resolve"), /confirmation/);
   assert.deepEqual(writes, []);
   await restore("DARP");
@@ -117,16 +117,16 @@ test("blank state 10, pinned image, confirmation, startup last, preserves upper 
 
 test("reject nonblank, unstable, wrong release, changed device and layout", async () => {
   const { device, flash, writes } = mock();
-  await assert.rejects(prepare(device, file("v0.1.1")), /file check/);
-  await assert.rejects(prepare(mock("unstable").device, hex), /disagree/);
-  const { restore } = await prepare(device, hex);
+  await assert.rejects(prepareRecovery(device, file("v0.1.1")), /file check/);
+  await assert.rejects(prepareRecovery(mock("unstable").device, hex), /disagree/);
+  const { restore } = await prepareRecovery(device, hex);
   flash[131071] = 0;
   await assert.rejects(restore("DARP"), /verification failed/);
-  await assert.rejects(prepare(device, hex), /not blank/);
+  await assert.rejects(prepareRecovery(device, hex), /not blank/);
   device.configuration.interfaces[0].alternate.interfaceName = "Other";
-  await assert.rejects(prepare(device, hex), /layout/);
+  await assert.rejects(prepareRecovery(device, hex), /layout/);
   device.productName = "Resolve";
-  await assert.rejects(prepare(device, hex), /STM32/);
+  await assert.rejects(prepareRecovery(device, hex), /STM32/);
   assert.deepEqual(writes, []);
 });
 
@@ -139,7 +139,7 @@ for (const [fault, reason] of Object.entries({
 }))
   test("stop on " + fault, async () => {
     const { device, writes } = mock(fault);
-    const { restore } = await prepare(device, hex);
+    const { restore } = await prepareRecovery(device, hex);
     await assert.rejects(restore("DARP"), reason);
     assert.equal(device.opened, false);
     assert.equal(writes.includes(0), fault === "final");
@@ -151,7 +151,7 @@ for (const offset of [0x1e800, 0x1e000, 0x1ec00, 512]) {
     const { device, flash, writes } = mock();
     flash.set(app.subarray(offset), offset);
     const logs = [];
-    const { restore, resumed } = await prepare(device, hex, undefined, (line) => logs.push(line));
+    const { restore, resumed } = await prepareRecovery(device, hex, undefined, (line) => logs.push(line));
     assert.ok(resumed);
     if (offset === 0x1e800) {
       assert.match(logs.join("\n"), /Before recovery .*initial DFU state 10/);
@@ -181,7 +181,7 @@ test("reject damaged suffix, missing block, partial block and startup data", asy
     const { device, flash, writes } = mock();
     flash.set(app.subarray(122880), 122880);
     change(flash);
-    await assert.rejects(prepare(device, hex), /blocked/);
+    await assert.rejects(prepareRecovery(device, hex), /blocked/);
     assert.deepEqual(writes, []);
   }
 });
@@ -189,7 +189,7 @@ test("reject damaged suffix, missing block, partial block and startup data", asy
 test("reject even a valid suffix if it changes after the first check", async () => {
   const { device, flash, writes } = mock();
   flash.set(app.subarray(0x1e800), 0x1e800);
-  const { restore } = await prepare(device, hex);
+  const { restore } = await prepareRecovery(device, hex);
   flash.set(app.subarray(0x1e000), 0x1e000);
   await assert.rejects(restore("DARP"), /verification failed/);
   assert.deepEqual(writes, []);
@@ -205,12 +205,12 @@ test("disconnect stops immediately and a fresh session skips the first write", a
     }
     return send(setup, data);
   };
-  const plan = await prepare(first.device, hex);
+  const plan = await prepareRecovery(first.device, hex);
   await assert.rejects(plan.restore("DARP"), /transfer error/);
   assert.deepEqual(first.writes, [0x1ec00]);
   const next = mock();
   next.flash.set(first.flash);
-  const retry = await prepare(next.device, hex);
+  const retry = await prepareRecovery(next.device, hex);
   assert.ok(retry.resumed);
   await retry.restore("DARP");
   assert.equal(next.writes[0], 0x1ea00);
@@ -220,7 +220,7 @@ test("disconnect stops immediately and a fresh session skips the first write", a
 test("log both CRCs on unstable reads without writing or retrying", async () => {
   const { device, writes } = mock("unstable");
   const logs = [];
-  await assert.rejects(prepare(device, hex, undefined, (line) => logs.push(line)), /disagree/);
+  await assert.rejects(prepareRecovery(device, hex, undefined, (line) => logs.push(line)), /disagree/);
   assert.match(logs.join("\n"), /Different bytes: 1\nFirst CRC32: .*\nSecond CRC32:/);
   assert.equal(logs.filter((line) => line.startsWith("> READ ")).length, 128);
   assert.deepEqual(writes, []);
@@ -268,7 +268,7 @@ function interrupted(offset, failures) {
     return result;
   };
   async function run() {
-    const plan = await prepare(device, hex, undefined, (line) => logs.push(line));
+    const plan = await prepareRecovery(device, hex, undefined, (line) => logs.push(line));
     await plan.restore("DARP");
   }
   return { run, flash, attempts, writes, logs };
@@ -335,4 +335,13 @@ test("resume a previous 128-byte session with no overlap", async () => {
   await t.run();
   assert.deepEqual(t.attempts, [[512, 384, 4], [0, 512, 6]]);
   assert.deepEqual(t.flash.subarray(0, app.length), app);
+});
+
+test("main updater gets a callable for blank boards only", async () => {
+  const { device, flash, writes } = mock();
+  const run = await prepare(device, hex);
+  assert.equal(typeof run, "function");
+  flash.set(app.subarray(0x1e800), 0x1e800);
+  await assert.rejects(prepare(device, hex), /not blank/);
+  assert.deepEqual(writes, []);
 });
