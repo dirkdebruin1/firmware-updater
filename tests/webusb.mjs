@@ -41,6 +41,19 @@ async function simulate(fill, damage = [], corruptReadback = false) {
   return { erased, written };
 }
 
+test("Resolve recognizes the previous release and the upgraded firmware on reconnect", async () => {
+  const previous = target.releases[1];
+  const old = parseUpdate(readFileSync(new URL("../" + previous.file, import.meta.url), "utf8"), target);
+  const flash = Buffer.alloc(meta + size, 255);
+  flash.set(old.app);
+  flash.set(old.manifest, meta);
+  const session = await connect(mockDevice(target, flash, size).device, target);
+  assert.equal(session.installed, previous.version);
+  await session.program(image, () => {});
+  const reconnected = await connect(mockDevice(target, flash, size).device, target);
+  assert.equal(reconnected.installed, target.releases[0].version);
+});
+
 test("identical firmware leaves flash untouched", async () => {
   assert.deepEqual(await simulate(), { erased: [], written: [] });
 });
