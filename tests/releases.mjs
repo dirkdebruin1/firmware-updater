@@ -22,7 +22,8 @@ test("every bundled release has notes and matches its firmware file", () => {
 
 test("dropdown labels include the calendar date without changing version identifiers", () => {
   const release = { version: "Build abc", date: "2026-12-15" };
-  assert.equal(releaseLabel(release), "Build abc · 15 Dec 2026");
+  assert.equal(releaseLabel("DARP", release), "DARP Build abc · 15 Dec 2026");
+  assert.equal(releaseLabel("Resolve", { ...release, version: "v0.1.1" }), "Resolve v0.1.1 · 15 Dec 2026");
   assert.equal(release.version, "Build abc");
 });
 

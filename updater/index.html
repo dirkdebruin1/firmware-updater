@@ -160,7 +160,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=11",
+    "./js/modules.mjs": "./js/modules.mjs?v=12",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
@@ -238,9 +238,9 @@
     get("#release").textContent = target.instructions.release;
     get("#usb-name").textContent = target.product;
     for (const release of target.releases ?? []) {
-      firmware.add(new Option(releaseLabel(release), release.file));
+      firmware.add(new Option(releaseLabel(target.name, release), release.file));
     }
-    if (target.protocol !== "stm32f411-rom") firmware.add(new Option("Upload a different file (.hex)…", ""));
+    if (target.protocol !== "stm32f411-rom") firmware.add(new Option(`Upload ${target.name} firmware (.hex)…`, ""));
     firmware.selectedIndex = 0;
     return changeSource();
   }

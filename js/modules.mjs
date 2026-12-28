@@ -75,8 +75,8 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
 
-export function releaseLabel({ version, date }) {
-  return `${version} · ${dateFormat.format(new Date(date))}`;
+export function releaseLabel(moduleName, { version, date }) {
+  return `${moduleName} ${version} · ${dateFormat.format(new Date(date))}`;
 }
 
 // Releases are ordered newest first, including builds without version numbers.
