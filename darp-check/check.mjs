@@ -13,7 +13,7 @@ const catalog = [
     sha256: "9ce60fa70bd2060328fbaf1c149454118a4142d71ab3f3e7dfbc66581e554f3b" }
 ];
 
-async function sha256(data) {
+export async function sha256(data) {
   const digest = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
@@ -61,7 +61,7 @@ export async function report(first, second) {
 
 // Only check/clear status, abort a transfer, set the volatile read pointer to the
 // application base and upload blocks. No arbitrary OUT command or payload.
-async function readTwice(device, iface, progress) {
+export async function readTwice(device, iface, progress) {
   const setup = (request, value = 0) => ({
     requestType: "class", recipient: "interface", index: iface.interfaceNumber, request, value
   });
@@ -109,10 +109,15 @@ async function readTwice(device, iface, progress) {
   }
   const first = await scan(1);
   const second = await scan(2);
-  return (await report(first, second)) + "\nInitial DFU state: " + initial;
+  return { first, second, initial };
 }
 
 export async function diagnose(device, progress = () => {}) {
+  const { first, second, initial } = await withF411(device, iface => readTwice(device, iface, progress));
+  return (await report(first, second)) + "\nInitial DFU state: " + initial;
+}
+
+export async function withF411(device, run) {
   if (device.vendorId !== darp.usb.vendorId || device.productId !== darp.usb.productId ||
       device.productName?.trim().replace(/\s+/g, " ") !== darp.product)
     throw Error("Select the STM32 BOOTLOADER belonging to DARP.");
@@ -126,7 +131,7 @@ export async function diagnose(device, progress = () => {}) {
     if (iface.alternate.alternateSetting !== 0)
       await device.selectAlternateInterface(iface.interfaceNumber, 0);
     await checkF411Layout(device, iface, darp);
-    return await readTwice(device, iface, progress);
+    return await run(iface);
   } finally {
     if (device.opened) await device.close().catch(() => {});
   }

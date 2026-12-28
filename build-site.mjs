@@ -2,7 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "no
 import { modules, manualFor } from "./js/modules.mjs";
 
 mkdirSync("_site");
-for (const dir of ["updater", "darp-check", "js", "firmware", "images", "manuals"]) {
+for (const dir of ["updater", "darp-check", "darp-recovery", "js", "firmware", "images", "manuals"]) {
   cpSync(dir, "_site/" + dir, { recursive: true });
 }
 
