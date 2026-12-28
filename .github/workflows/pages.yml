@@ -2,7 +2,7 @@ name: Test and deploy updater
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/darp-resume]
   pull_request:
     branches: [main]
   workflow_dispatch:
