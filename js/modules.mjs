@@ -14,7 +14,7 @@ export const modules = [{
     },
     {
       version: "v0.1.1", date: "2026-12-15",
-      manual: "manuals/resolve/Resolve-v0.1.1.pdf",
+      manual: "manuals/resolve/Trilling Resolve Manual v0.1.1.pdf",
       bytes: 114648, crc32: 0xc3f3568b, file: "firmware/resolve-v0.1.1.hex",
       notes: [
         "Hold Shift + Grid and turn the encoder to set the grid length from 1 to 32 tiles. Shortening the grid keeps hidden notes.",
@@ -33,7 +33,7 @@ export const modules = [{
   ramEnd: 0x20005000,
 }, {
   name: "DARP",
-  manual: "manuals/darp/2026-12-28.pdf",
+  manual: "manuals/darp/Trilling DARP Manual 2026-12-28.pdf",
   protocol: "stm32f411-rom",
   // Both generations include these labels. Step Wrap changed in v0.2.0.
   firmwareMarkers: ["ARP1 Micro Offset", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
