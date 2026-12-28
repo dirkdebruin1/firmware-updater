@@ -153,7 +153,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=5",
+    "./js/modules.mjs": "./js/modules.mjs?v=6",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
@@ -238,12 +238,14 @@
     const notes = release?.notes ?? [];
     const edition = release?.previousManual && !release.manual
       ? target.releases.find(r => r.version === release.previousManual) : release;
-    get("#manual").hidden = !edition?.manual;
-    if (edition?.manual) {
+    const pdf = edition?.manual ?? target.manual;
+    get("#manual").hidden = !pdf;
+    if (pdf) {
       const manual = get("#manual a");
-      manual.href = edition.manual;
-      manual.textContent = "Download " + target.name + " " + edition.version + " manual (PDF)";
-      get("#manual span").hidden = edition === release;
+      manual.href = pdf;
+      const label = edition?.manual ? " " + edition.version : "";
+      manual.textContent = "Download " + target.name + label + " manual (PDF)";
+      get("#manual span").hidden = !edition?.manual || edition === release;
     }
     get("#notes").hidden = !notes.length;
     get("#notes").open = false;

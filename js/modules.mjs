@@ -33,6 +33,7 @@ export const modules = [{
   ramEnd: 0x20005000,
 }, {
   name: "DARP",
+  manual: "manuals/darp/2026-12-28.pdf",
   protocol: "stm32f411-rom",
   // Both generations include these labels. Step Wrap changed in v0.2.0.
   firmwareMarkers: ["ARP1 Micro Offset", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
