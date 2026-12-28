@@ -33,6 +33,7 @@ export const modules = [{
   ramEnd: 0x20005000,
 }, {
   name: "DARP",
+  manual: "manuals/darp/2026-12-28.pdf",
   protocol: "stm32f411-rom",
   firmwareMarkers: ["ARP1 Step Wrap", "ARP2 Micro Offset", "=== ARPEGGIO SEQUENCER READY ==="],
   manualRecovery: true,

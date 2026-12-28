@@ -1,12 +1,14 @@
 # Trilling Firmware Updater
 
-**[Open the updater](https://dirkdebruin1.github.io/firmware-updater/updater/)** in Chrome or Edge on a computer to check or update the firmware on supported STM32-based Trilling modules. The browser loads the firmware for you.
+**[Open the updater](https://downloads.trillingsynths.com/updater/)** in Chrome or Edge on a computer to check or update the firmware on supported STM32-based Trilling modules. The browser loads the firmware for you.
 
-## Resolve manual
+## Manuals
 
-[Latest published manual (PDF)](https://dirkdebruin1.github.io/firmware-updater/resolve.pdf) · [v0.1.1 archive (PDF)](https://dirkdebruin1.github.io/firmware-updater/resolve-v0.1.1.pdf)
+[Trilling Downloads](https://downloads.trillingsynths.com/) always links to the latest published editions.
 
-The v0.1.1 edition predates the Rhythm Editor and other v0.2.0 features.
+[4051](https://downloads.trillingsynths.com/4051.pdf) · [DARP](https://downloads.trillingsynths.com/darp.pdf) · [MC2VQ](https://downloads.trillingsynths.com/mc2vq.pdf) · [Passaggio](https://downloads.trillingsynths.com/passaggio.pdf) · [Resolve](https://downloads.trillingsynths.com/resolve.pdf) · [T=3ˣ·2ʸ](https://downloads.trillingsynths.com/t3x2y.pdf)
+
+The [Resolve v0.1.1 edition](https://downloads.trillingsynths.com/resolve-v0.1.1.pdf) predates the Rhythm Editor and other v0.2.0 features.
 
 ## Connect your module
 
