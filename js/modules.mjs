@@ -40,6 +40,12 @@ export const modules = [{
   manualRecovery: true,
   releases: [
     {
+      version: "v0.2.0", date: "2026-12-28",
+      bytes: 126064, crc32: 0x8981263a, file: "firmware/darp-v0.2.0.hex",
+      notes: ["DARP v0.2.0 brings a redesigned interface, a powerful new modulation router, a ten-octave keyboard view and improved timing accuracy."],
+      sha256: "9eaa3763f81499ac1b5d925a7b148fdd6abf8b5521af5034b1bdd8c67a63ee70",
+    },
+    {
       version: "Build 69fefc7", date: "2026-09-02",
       bytes: 98328, crc32: 0xe27eb7ac, file: "firmware/darp-69fefc7.hex",
       notes: [
