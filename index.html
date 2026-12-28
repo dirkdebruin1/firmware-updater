@@ -3,12 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Firmware Updater</title>
+<script>
+  if (window.self !== window.top) document.documentElement.classList.add("framed");
+</script>
 <style>
   * { box-sizing: border-box }
   body { margin: 0; background: transparent; color: #202524; font: 16px/1.5 system-ui, sans-serif }
   main { width: min(94%, 520px); margin: 8vh auto; padding: clamp(20px,5vw,36px);
     background: white; border: 1px solid #d5dad6; border-radius: 14px }
   main.embedded { margin-block: 0 }
+  .framed main > h1 { display: none }
   h1 { margin: 0 0 24px; text-align: center; font: bold 13px monospace; letter-spacing: .1em }
   h1 img { display: block; margin: 0 auto 10px }
   p { margin: 0 0 8px; font-size: 15px; color: #4a544f }
@@ -141,7 +145,7 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/modules.mjs": "./js/modules.mjs?v=2",
+    "./js/modules.mjs": "./js/modules.mjs?v=3",
     "./js/dfu.mjs": "./js/dfu.mjs?v=2"
   }
 }
@@ -262,7 +266,7 @@
   menu.onchange = reset;
   firmware.onchange = changeSource;
   file.onchange = loadImage;
-  const embedded = window.self !== window.top;
+  const embedded = document.documentElement.classList.contains("framed");
   if (embedded && new URLSearchParams(location.search).has("embed")) {
     const card = get("main");
     card.classList.add("embedded");
