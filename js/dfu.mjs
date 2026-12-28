@@ -203,7 +203,7 @@ export async function connect(device, target, registry = modules) {
   return session(await inspect(), program);
 }
 
-async function checkF411Layout(device, iface, target) {
+export async function checkF411Layout(device, iface, target) {
   if (iface.alternate.alternateSetting !== 0)
     throw Error("Could not select internal flash.");
   let name = iface.alternate.interfaceName;

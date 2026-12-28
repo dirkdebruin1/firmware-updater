@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DARP diagnostics · Trilling</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8f6;color:#202524;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,560px);margin:5vh auto;background:white;padding:clamp(18px,5vw,32px);border:1px solid #d5dad6;border-radius:14px}
+header{display:flex;align-items:center;justify-content:space-between}
+header span{font-size:13px;font-weight:600;background:#e9f7f1;color:#124e42;border-radius:20px;padding:4px 12px}
+h1{font-size:28px;letter-spacing:-.04em;margin:20px 0 4px}
+p{margin:6px 0 14px;color:#4a544f}
+ol{font-size:15px;margin:20px 0;padding-left:22px}
+li+li{margin-top:8px}
+li::marker{font-weight:bold;color:#08695b}
+strong{font-weight:650}
+button{width:100%;border:0;border-radius:7px;padding:13px;background:#08695b;color:white;cursor:pointer;font:600 16px system-ui}
+button:disabled{background:#e2e7e4;color:#59645f;cursor:default}
+button:hover:enabled{background:#065648}
+#status{display:block;color:#08695b;margin-top:12px;font-size:15px}
+#status.error{color:#963600}
+#run+small{display:block;margin-top:12px;color:#59645f}
+progress{width:100%;accent-color:#08695b}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,monospace;background:#f6f8f6;padding:14px;border:1px solid #d5dad6;border-radius:8px;user-select:all}
+#copy{color:#08695b;background:#e9f7f1}
+</style>
+<main>
+<header><img src="../images/trilling%20small.svg#svgView(viewBox(96.32,89,17.36,10.07))" width="56" height="33" alt="Trilling"><span>Read only</span></header>
+<h1>DARP diagnostics</h1>
+<p>Check the installed firmware without changing it. This page reads the application twice. It cannot install firmware or erase settings.</p>
+<div id="setup">
+<ol>
+<li>Switch off the rack. Disconnect DARP from rack power and all patch cables. Close the updater and unplug USB.</li>
+<li>Hold <strong>BOOT0</strong> on the back of DARP while connecting USB to your computer. Release after a few seconds. A blank display is normal in this mode.</li>
+<li>Click <strong>Run diagnostics</strong> and select <strong>STM32 BOOTLOADER</strong>. Disconnect any other STM32 boards first.</li>
+</ol>
+<button id="run" disabled>Run diagnostics</button>
+<small>Use Chrome or Edge on a computer. No firmware or report is uploaded.</small>
+</div>
+<output id="status" role="status">Loading USB check…</output>
+<progress hidden max="2" aria-label="Firmware read progress"></progress>
+<section hidden id="results">
+<pre tabindex="0"></pre>
+<button id="copy">Copy report</button>
+<p>Send the report or a screenshot to Trilling. You can now unplug USB. This check cannot test the display or confirm that DARP starts normally.</p>
+</section>
+</main>
+<script type="module" src="page.mjs"></script>
+</html>
