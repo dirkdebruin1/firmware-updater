@@ -55,6 +55,7 @@ export const modules = [
         date: "2026-12-28",
         bytes: 126064,
         crc32: 0x8981263a,
+        manual: "manuals/darp/Trilling DARP Manual v0.2.0.pdf",
         file: "firmware/darp-v0.2.0.hex",
         notes: [
           "DARP v0.2.0 brings a redesigned interface, a powerful new modulation router, a ten-octave keyboard view and improved timing accuracy.",
