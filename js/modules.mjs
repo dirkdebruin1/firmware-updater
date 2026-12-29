@@ -10,6 +10,7 @@ export const modules = [
       {
         version: "v0.2.0",
         date: "2026-12-28",
+        manual: "manuals/resolve/Trilling Resolve Manual v0.2.0.pdf",
         bytes: 105780,
         crc32: 0x22fafed6,
         file: "firmware/resolve-v0.2.0.hex",

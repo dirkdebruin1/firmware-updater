@@ -52,7 +52,7 @@ Captured in Chrome with a simulated USB device.
 | DARP | [Latest PDF (v0.2.0)](https://downloads.trillingsynths.com/Trilling%20DARP%20Manual.pdf) | [v0.2.0](https://downloads.trillingsynths.com/manuals/darp/Trilling%20DARP%20Manual%20v0.2.0.pdf) · [v0.1.1 (2026-12-28)](https://downloads.trillingsynths.com/manuals/darp/Trilling%20DARP%20Manual%202026-12-28.pdf) |
 | MC2VQ | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20MC2VQ%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/mc2vq/Trilling%20MC2VQ%20Manual%202026-12-28.pdf) |
 | Passaggio | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20Passaggio%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/passaggio/Trilling%20Passaggio%20Manual%202026-12-28.pdf) |
-| Resolve | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20Resolve%20Manual.pdf) | [v0.1.1](https://downloads.trillingsynths.com/manuals/resolve/Trilling%20Resolve%20Manual%20v0.1.1.pdf) |
+| Resolve | [Latest PDF (v0.2.0)](https://downloads.trillingsynths.com/Trilling%20Resolve%20Manual.pdf) | [v0.2.0](https://downloads.trillingsynths.com/manuals/resolve/Trilling%20Resolve%20Manual%20v0.2.0.pdf) · [v0.1.1](https://downloads.trillingsynths.com/manuals/resolve/Trilling%20Resolve%20Manual%20v0.1.1.pdf) |
 | T3x2y | [Latest PDF](https://downloads.trillingsynths.com/Trilling%20T3x2y%20Manual.pdf) | [2026-12-28](https://downloads.trillingsynths.com/manuals/t3x2y/Trilling%20T3x2y%20Manual%202026-12-28.pdf) |
 
 The short links such as `/resolve.pdf` remain available. Dated editions use the archive date. The Resolve v0.1.1 edition predates the Rhythm Editor and other v0.2.0 features.
